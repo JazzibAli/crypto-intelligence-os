@@ -1,0 +1,20 @@
+# Secrets - never commit these
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Local data and logs (can be re-created; may be large)
+data/
+logs/
+*.duckdb
+
+# Editors
+.idea/
+.vscode/
