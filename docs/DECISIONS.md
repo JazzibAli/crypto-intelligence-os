@@ -22,6 +22,10 @@ Dates are UTC. "Verified" means the provider's own page was read on that date.
 | D-014 | 2026-11-02 | The API key is sent in a header, never in the URL | Keeps it out of logs and saved request records |
 | D-015 | 2026-11-02 | Later runs fetch only missing days, assets already current are skipped, and each run has a call limit (default 300) | Protects the 10,000 calls a month allowance |
 | D-016 | 2026-11-02 | Only warnings and errors are stored as data issues. Information-level notes are only logged | Keeps the issue list meaningful |
+| D-017 | 2026-11-02 | The screener reports each check as pass, fail or not evaluated. Any failure rejects. Unchecked items mean "further research required". "Eligible" is only reachable when nothing is unchecked. Watchlist is the user's choice | Follows the specification: missing information is never neutral, a failed critical check blocks the decision, eligibility is not a buy signal |
+| D-018 | 2026-11-02 | Default thresholds ($50M market cap, $1M volume, 180 days of history) are experimental and configurable. They come from the specification's examples | They are starting points, not investment rules |
+| D-019 | 2026-11-02 | Data integrity (stale data or no usable price) fails the screen. Minor warnings (such as supply figures that disagree) are reported but do not reject | A rejection should mean something serious; minor warnings stay visible in the report |
+| D-020 | 2026-11-02 | The report gives no score, forecast or recommendation. Sections without data say "Not available yet" and name what is missing | Quality, risk and confidence must not be merged into one misleading number |
 
 ## Data provider: CoinGecko Demo plan
 
@@ -50,6 +54,7 @@ Dates are UTC. "Verified" means the provider's own page was read on that date.
 
 ## Open items
 
+- Dashboard technology (Phase 3b): Streamlit or a generated HTML page. Streamlit cannot be run in the author's sandbox, so it would reach you untested. A generated HTML page can be fully tested first
 - Pakistan regulatory and tax verification (separate track, primary sources only)
 - A second data source for deeper history (candidate: Binance public market data; availability from your network is unverified)
 - Check CoinGecko's attribution wording before the dashboard is published

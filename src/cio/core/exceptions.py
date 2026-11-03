@@ -15,3 +15,7 @@ class ConfigError(CIOError):
 
 class SafetyError(CIOError):
     """An action was blocked by a safety rule (for example, real-money trading)."""
+
+
+class DataNotFoundError(CIOError):
+    """The requested asset or data is not in the database."""

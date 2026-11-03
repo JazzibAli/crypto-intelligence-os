@@ -16,59 +16,62 @@ Crypto Intelligence OS (CIO): a local research, risk and paper-trading toolkit. 
 
 ## Current phase
 
-Phase 2: first data pipeline. Next: your first live run, then Phase 3 (dashboard and screener). See `ROADMAP.md`.
+Phase 3a (screener and reports) on top of Phase 2 (data pipeline). Next: your live run, then Phase 3b (dashboard). See `ROADMAP.md`.
 
 ## Phase 1 (foundation)
 
-Implemented and tested (see the test count below). **Verified:** you reported that `cio check` passes on your Linux computer.
+Implemented and tested. **Verified:** you reported that `cio check` passes on your Linux computer.
 
-## Phase 2 status
+## Phase 2 (data pipeline)
 
 | Item | Implemented | Tested | Verified with real data |
 |---|---|---|---|
 | Mock provider (made-up, clearly labelled data) | Yes | Yes | Not applicable |
-| CoinGecko provider (requests, pacing, retries, errors) | Yes | Only against a fake network (24 provider tests together with the mock provider) | **Not yet. Needs your key** |
-| Validation and normalization (`validation.py`) | Yes | Yes: 32 tests | Not yet |
-| Raw archive and SQLite database (`storage.py`) | Yes | Yes: 13 tests | Not yet |
-| Ingestion run: fetch, save raw, check, store, re-run safely (`pipeline.py`) | Yes | Yes: 15 tests | Not yet |
-| Text reports (`cio status`, `cio top`, run summary) | Yes | Yes: 7 tests | Not yet |
-| Commands `cio ingest`, `cio status`, `cio top` | Yes | Yes: 15 command-line tests | Not yet |
-| New setting `CIO_COINGECKO_CALLS_PER_MINUTE`, quieter console logging | Yes | Yes | Not yet |
-| Full-size mock run (250 assets x 365 days) | Yes | Manual: finished in about 3 seconds, 91,250 rows, about 32 MB | Not yet |
-| Documentation | Yes | Not applicable | Not yet |
+| CoinGecko provider (requests, pacing, retries, errors) | Yes | Only against a fake network (24 provider tests, mock and CoinGecko together) | **Not yet. Needs your key** |
+| Validation and normalization | Yes | Yes: 32 tests | Not yet |
+| Raw archive and SQLite database | Yes | Yes: 13 tests | Not yet |
+| Ingestion run (fetch, save raw, check, store, re-run safely) | Yes | Yes: 15 tests | Not yet |
+| Commands `cio ingest`, `cio status`, `cio top`, text reports | Yes | Yes: 15 command-line and 7 report tests | Not yet |
+| Full-size mock run (250 assets x 365 days) | Yes | Manual: about 3 seconds, 91,250 rows, about 32 MB | Not yet |
 
-**Test evidence:** 142 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-02 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`. Per file: config 19, command line 15, pipeline 15, providers 24, validation 32, storage 13, logging 11, reporting 7, safety 4, project files 2.
+## Phase 3a (screener and reports)
+
+| Item | Implemented | Tested | Verified on your machine |
+|---|---|---|---|
+| Price-history calculations (`analytics.py`) | Yes | Yes: 17 tests, each expected number worked out by hand | Not yet |
+| Screener (`screener.py`): pass, fail or not evaluated; outcomes | Yes | Yes: 15 tests, including every rule that missing information is never a pass | Not yet |
+| Asset report (`report.py`): 20 sections | Yes | Yes: 15 tests, including hand-checked returns, largest fall, volatility and tokenomics ratios | Not yet |
+| Commands `cio screen` and `cio report` | Yes | Yes: 9 tests | Not yet |
+
+**Test evidence:** 198 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-02 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
 
 ## Known limitations
 
-- **The live CoinGecko provider has never talked to the real service.** Its requests follow CoinGecko's documentation (read 2026-11-02), and it is tested against a fake network. The first live run is the real test. Small differences from the documentation are possible.
+- **The live CoinGecko provider has never talked to the real service.** Its requests follow CoinGecko's documentation (read 2026-11-02) and are tested against a fake network. The first live run is the real test. Small differences from the documentation are possible.
 - Not yet checked against the real service: whether the daily series ends with an extra "right now" point (handled either way), the shape of error messages, and whether the custom `User-Agent` is accepted.
+- The screener has only four checks it can make. Three more (verified contract, holder concentration, exchange listings) have no data source, so **no asset can be "eligible"**. This is intended.
+- On real data, many assets may show data warnings or missing values that mock data never has. The screener and report handle these cases (they are tested with damaged data), but real-data behaviour is unseen.
+- The report's history statistics use at most one year of data and today's top assets (survivorship bias).
 - CoinGecko's attribution wording and format are not yet verified.
-- `pytest` itself was not run (not available in the sandbox). It should collect the same 142 tests.
+- `pytest` itself was not run (not available in the sandbox). It should collect the same 198 tests.
 - Only tested on Python 3.12. The project asks for 3.10 or newer.
-- Every day's first run needs one call per asset. See the README table for monthly costs.
-- Mock data has no flaws, so it never shows flagged rows. The validation tests cover those cases with damaged data.
 
 ## Known bugs
 
-None known. One bug was found and fixed during testing: two runs started within the same second used the same run ID. A regression test covers it.
+None known. One bug was found and fixed during Phase 2 testing: two runs started within the same second used the same run ID. A regression test covers it.
 
 ## Technical decisions
 
 See `DECISIONS.md`.
 
-## Data providers
-
-CoinGecko free Demo plan. Facts and sources are in `DECISIONS.md`.
-
 ## Database schema (version 1, SQLite)
 
-`ingestion_runs` (one row per run), `market_snapshots` (one row per asset per run), `daily_history` (one row per asset per date), `data_issues` (every warning and error). Every stored row names the raw file it came from.
+`ingestion_runs`, `market_snapshots`, `daily_history`, `data_issues`. Every stored row names the raw file it came from. The screener and report only read; they never change data.
 
 ## Security controls in place
 
 - `.env` is ignored by Git (tested)
-- API keys cannot appear in printouts (tested), are sent in a header and never in the URL (tested), and are hidden in logs including error traces (tested)
+- API keys cannot appear in printouts, are sent in a header and never in the URL, and are hidden in logs including error traces (tested)
 - Misspelled settings are rejected, and error messages never print secret values (tested)
 - Live trading is a constant that no setting can change (tested)
 - Raw responses are never overwritten (tested)
@@ -77,11 +80,12 @@ CoinGecko free Demo plan. Facts and sources are in `DECISIONS.md`.
 
 ## Outstanding tasks
 
-1. You: copy the Phase 2 update into your project and run the README steps with sample data
+1. You: copy this update into your project (see the instructions in the chat) and run the checks
 2. You: create a free CoinGecko Demo key. Keep it only in `.env`. Never paste it into a chat
-3. You: do the small live test run (`cio ingest --top 20 --history-top 5`) and report what you see
-4. Later: Pakistan regulatory and tax verification (separate track)
+3. You: do the small live test run (`cio ingest --top 20 --history-top 5`), then `cio status`, `cio screen` and `cio report` on real data, and report what you see
+4. Decide the dashboard technology (see `DECISIONS.md`)
+5. Later: Pakistan regulatory and tax verification (separate track)
 
 ## Next development step
 
-After the live run works: Phase 3, starting with the dashboard's Market Overview page and a screener that shows "not evaluated" for anything it cannot check.
+Phase 3b: the dashboard (Market Overview, Screener, Asset Detail), once real data has been seen working.

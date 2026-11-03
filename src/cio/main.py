@@ -5,6 +5,8 @@ Usage:
     cio ingest                fetch data (mock sample data unless CIO_DATA_MODE=live)
     cio status                how fresh is the stored data?
     cio top                   show the newest market snapshot
+    cio screen                check every asset against simple, configurable rules
+    cio report ASSET_ID       write a research report for one asset
 
 ``python -m cio <command>`` works the same way.
 """
@@ -13,21 +15,25 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
 from pathlib import Path
 
 from cio import __version__
 from cio.core.config import Settings, load_settings
-from cio.core.exceptions import CIOError, ConfigError
+from cio.core.exceptions import CIOError, ConfigError, DataNotFoundError
 from cio.core.logging_setup import LOGGER_NAME, setup_logging
 from cio.core.safety import LIVE_TRADING_ENABLED, ZERO_INVESTMENT_MODE
-from cio.core.timeutil import utc_now
+from cio.core.timeutil import to_iso, utc_now
 from cio.pipeline import run_ingest
 from cio.providers.base import PER_PAGE_MAX, Provider
 from cio.providers.coingecko import CoinGeckoProvider
 from cio.providers.mock import MockProvider
-from cio.reporting import MONTHLY_CALL_LIMIT, banner, format_report, format_status, format_top
-from cio.storage import Database
+from cio.formatting import banner
+from cio.report import build_asset_report
+from cio.reporting import MONTHLY_CALL_LIMIT, format_report, format_screen, format_status, format_top
+from cio.screener import OUTCOMES, ScreenConfig, screen_assets
+from cio.storage import Database, safe_file_name
 
 MIN_PYTHON = (3, 10)
 
@@ -139,6 +145,52 @@ def run_ingest_command(settings: Settings, args: argparse.Namespace) -> int:
     return 0 if report.status == "ok" else 1
 
 
+def _amount(text: str) -> float:
+    """A dollar amount such as 50000000, 50M, 1.5B or 250K."""
+    match = re.fullmatch(r"\s*(\d*\.?\d+)\s*([kKmMbB]?)\s*", text)
+    if not match:
+        raise argparse.ArgumentTypeError(f"'{text}' is not an amount (examples: 50000000, 50M, 1.5B)")
+    return float(match.group(1)) * {"": 1, "k": 1e3, "m": 1e6, "b": 1e9}[match.group(2).lower()]
+
+
+def _screen_config(args: argparse.Namespace) -> ScreenConfig:
+    return ScreenConfig(min_market_cap=args.min_market_cap, min_volume_24h=args.min_volume,
+                        min_history_days=args.min_history_days)
+
+
+def _add_screen_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--min-market-cap", type=_amount, default=50e6,
+                        help="minimum market cap in dollars, e.g. 50M (default 50M)")
+    parser.add_argument("--min-volume", type=_amount, default=1e6,
+                        help="minimum 24-hour volume in dollars, e.g. 1M (default 1M)")
+    parser.add_argument("--min-history-days", type=_bounded(1, 365), default=180,
+                        help="minimum days of daily history (default 180)")
+
+
+def run_screen_command(settings: Settings, args: argparse.Namespace) -> int:
+    db = Database(data_root(settings) / "cio.sqlite3")
+    config = _screen_config(args)
+    results = screen_assets(db, config) if db.path.exists() else []
+    print(format_screen(results, config, settings.data_mode, utc_now(), limit=args.limit, outcome=args.outcome))
+    return 0
+
+
+def run_report_command(settings: Settings, args: argparse.Namespace) -> int:
+    db = Database(data_root(settings) / "cio.sqlite3")
+    if not db.path.exists():
+        raise DataNotFoundError("no data yet. Run: cio ingest")
+    now = utc_now()
+    text = build_asset_report(db, args.asset_id, _screen_config(args), settings.data_mode, now)
+    print(text)
+    if args.save:
+        folder = data_root(settings) / "reports"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{safe_file_name(args.asset_id)}_{now:%Y%m%dT%H%M%SZ}.md"
+        path.write_text(text, encoding="utf-8")
+        print(f"Saved: {path}")
+    return 0
+
+
 def _bounded(low: int, high: int):
     def parse(text: str) -> int:
         try:
@@ -179,6 +231,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     top = commands.add_parser("top", help="show the newest market snapshot")
     top.add_argument("--n", type=_bounded(1, 250), default=10, help="how many rows (default 10)")
+
+    screen = commands.add_parser("screen", help="check every asset against simple, configurable rules")
+    _add_screen_options(screen)
+    screen.add_argument("--limit", type=_bounded(1, 1000), default=25, help="rows to show (default 25)")
+    screen.add_argument("--outcome", choices=("all",) + OUTCOMES, default="all", help="show only one outcome")
+
+    report = commands.add_parser("report", help="write a research report for one asset")
+    report.add_argument("asset_id", help="the asset ID shown by `cio top`, for example mock-coin-001")
+    _add_screen_options(report)
+    report.add_argument("--save", action="store_true", help="also save the report as a Markdown file")
     return parser
 
 
@@ -204,6 +266,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "status":
             print(format_status(Database(data_root(settings) / "cio.sqlite3"), settings.data_mode, utc_now()))
             return 0
+        if args.command == "screen":
+            return run_screen_command(settings, args)
+        if args.command == "report":
+            return run_report_command(settings, args)
         if args.command == "top":
             print(format_top(Database(data_root(settings) / "cio.sqlite3"), settings.data_mode, args.n, utc_now()))
             return 0

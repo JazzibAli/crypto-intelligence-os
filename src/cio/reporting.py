@@ -5,47 +5,16 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from cio.core.timeutil import parse_iso
+from cio.formatting import age as _age
+from cio.formatting import banner
+from cio.formatting import money as _money
+from cio.formatting import price as _price
 from cio.pipeline import IngestReport
 from cio.storage import Database
 
 MARKETS_FRESH_FOR = timedelta(hours=24)  # a snapshot older than this is shown as STALE
 HISTORY_FRESH_DAYS = 2
 MONTHLY_CALL_LIMIT = 10_000  # CoinGecko Demo plan (see docs/DECISIONS.md)
-
-
-def banner(mode: str) -> str:
-    if mode == "mock":
-        return "MOCK DATA - made-up samples for testing. These are NOT real market prices."
-    return ("LIVE DATA - as reported by CoinGecko, not independently verified. "
-            "Data provided by CoinGecko (https://www.coingecko.com).")
-
-
-def _age(delta: timedelta) -> str:
-    seconds = max(0, int(delta.total_seconds()))
-    if seconds < 90:
-        return f"{seconds} s"
-    if seconds < 5400:
-        return f"{round(seconds / 60)} min"
-    if seconds < 172800:
-        return f"{round(seconds / 3600)} h"
-    return f"{seconds // 86400} d"
-
-
-def _money(value: float | None) -> str:
-    if value is None:
-        return "n/a"
-    for limit, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M")):
-        if abs(value) >= limit:
-            return f"${value / limit:,.2f}{suffix}"
-    return f"${value:,.0f}"
-
-
-def _price(value: float | None) -> str:
-    if value is None:
-        return "n/a"
-    if value >= 1:
-        return f"${value:,.2f}"
-    return "$" + (format(value, ".8f").rstrip("0").rstrip(".") or "0")
 
 
 def format_report(report: IngestReport) -> str:
@@ -144,4 +113,48 @@ def format_top(db: Database, mode: str, count: int, now: datetime) -> str:
     lines.append("")
     lines.append("Quality: ok = no problems found; flagged = something was missing or odd; "
                  "stale = provider data is old.")
+    return "\n".join(lines)
+
+
+def format_screen(results, config, mode: str, now: datetime, *, limit: int = 25, outcome: str | None = None) -> str:
+    """The screener's table. ``results`` come from ``cio.screener.screen_assets``."""
+    from cio.screener import ELIGIBLE, FAIL, FURTHER, REJECT, UNCHECKED, UNKNOWN
+
+    lines = [banner(mode), ""]
+    if not results:
+        lines.append("No market snapshot to screen yet. Run: cio ingest")
+        return "\n".join(lines)
+
+    collected = results[0].collected_at
+    when = f"{collected.strftime('%Y-%m-%dT%H:%M:%SZ')} ({_age(now - collected)} ago)" if collected else "unknown time"
+    lines.append(f"Screen of the newest snapshot, collected {when}: {len(results)} assets")
+    lines.append(f"Experimental thresholds (NOT investment rules): market cap >= {_money(config.min_market_cap)}, "
+                 f"24h volume >= {_money(config.min_volume_24h)}, >= {config.min_history_days} days of history, "
+                 "fresh data with a usable price.")
+    lines.append("Not checked yet (no data source): " + ", ".join(text.lower() for _, text, _ in UNCHECKED) + ".")
+    counts = {o: sum(1 for r in results if r.outcome == o) for o in (REJECT, FURTHER, ELIGIBLE)}
+    lines.append("")
+    lines.append(f"Outcomes: reject {counts[REJECT]} | further research required {counts[FURTHER]} | "
+                 f"eligible for human consideration {counts[ELIGIBLE]}")
+    lines.append("Nothing can be 'eligible' until the unchecked items have data, and 'eligible' would never mean 'buy'.")
+    lines.append("")
+
+    shown = [r for r in results if outcome in (None, "all") or r.outcome == outcome]
+    lines.append(f"{'Rank':>4}  {'Asset ID':<26}{'Outcome':<10}Why")
+    short = {REJECT: "reject", FURTHER: "research", ELIGIBLE: "eligible"}
+    unchecked_keys = {key for key, _, _ in UNCHECKED}
+    for result in shown[:limit]:
+        if result.outcome == REJECT:
+            why = "; ".join(f"{c.label}: {c.reason}" for c in result.criteria if c.status == FAIL)
+        else:
+            extra = [c for c in result.criteria if c.status == UNKNOWN and c.key not in unchecked_keys]
+            why = "; ".join(f"{c.label}: {c.reason}" for c in extra) or "all checks we can make passed"
+        rank = result.market_cap_rank if result.market_cap_rank is not None else "-"
+        lines.append(f"{rank:>4}  {result.asset_id[:25]:<26}{short[result.outcome]:<10}{why[:90]}")
+    if len(shown) > limit:
+        lines.append(f"... and {len(shown) - limit} more (use --limit to show more)")
+    if not shown:
+        lines.append("(no assets with that outcome)")
+    lines.append("")
+    lines.append("Details for one asset: cio report ASSET_ID")
     return "\n".join(lines)

@@ -116,6 +116,9 @@ def _file_name(name: str) -> str:
     return cleaned
 
 
+safe_file_name = _file_name
+
+
 class RawArchive:
     """Saves every provider response exactly once. Existing files are never overwritten."""
 
@@ -293,3 +296,43 @@ class Database:
             (provider, to_iso(since)),
         ).fetchone()
         return int(row[0])
+
+    # ---- reading for the screener and the asset report -----------------------------
+
+    def history_stats_by_asset(self, conn) -> dict[str, dict]:
+        rows = conn.execute(
+            "SELECT asset_id, COUNT(*) AS days, MIN(date) AS first, MAX(date) AS last "
+            "FROM daily_history GROUP BY asset_id"
+        ).fetchall()
+        return {
+            r["asset_id"]: {"days": r["days"], "first": date.fromisoformat(r["first"]),
+                            "last": date.fromisoformat(r["last"])}
+            for r in rows
+        }
+
+    def history_series(self, conn, asset_id: str) -> list[tuple[date, float]]:
+        rows = conn.execute(
+            "SELECT date, price FROM daily_history WHERE asset_id=? ORDER BY date", (asset_id,)
+        ).fetchall()
+        return [(date.fromisoformat(r["date"]), r["price"]) for r in rows]
+
+    def latest_snapshot_for(self, conn, asset_id: str):
+        return conn.execute(
+            "SELECT * FROM market_snapshots WHERE asset_id=? ORDER BY collected_at DESC LIMIT 1", (asset_id,)
+        ).fetchone()
+
+    def issue_summary(self, conn, asset_id: str) -> list[tuple[str, str, int]]:
+        rows = conn.execute(
+            "SELECT severity, code, COUNT(*) AS n FROM data_issues WHERE asset_id=? "
+            "GROUP BY severity, code ORDER BY n DESC, code",
+            (asset_id,),
+        ).fetchall()
+        return [(r["severity"], r["code"], r["n"]) for r in rows]
+
+    def history_raw_files(self, conn, asset_id: str, limit: int = 5) -> list[tuple[str, str]]:
+        rows = conn.execute(
+            "SELECT raw_file, MAX(collected_at) AS newest FROM daily_history WHERE asset_id=? "
+            "GROUP BY raw_file ORDER BY newest DESC LIMIT ?",
+            (asset_id, limit),
+        ).fetchall()
+        return [(r["raw_file"], r["newest"]) for r in rows]

@@ -4,7 +4,7 @@ A step-by-step toolkit for **researching** cryptocurrencies, understanding risk,
 
 > **It never trades real money.** Live trading is switched off inside the code, and no setting can switch it on.
 
-**Status:** Phase 2, first data pipeline. `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
+**Status:** Phase 3a (screener and reports) on top of Phase 2 (data pipeline). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
 
 ## What you need
 
@@ -59,7 +59,7 @@ python -m unittest discover -s tests
 cio check
 ```
 
-Expected: the tests finish with `Ran 142 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
+Expected: the tests finish with `Ran 198 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
 
 **6. Save your work with Git.** A commit is a saved snapshot you can return to.
 
@@ -139,6 +139,9 @@ The free plan allows 10,000 calls a month. Each run uses 1 call for the market l
 | `cio ingest --max-calls 100` | Stop after 100 calls in this run |
 | `cio status` | How fresh is the stored data? Problems in the last run? |
 | `cio top --n 10` | The newest market snapshot, largest first |
+| `cio screen` | Check every asset against simple, configurable rules |
+| `cio screen --outcome reject` | Show only rejected assets (also `further_research_required`) |
+| `cio report ASSET_ID` | A 20-section research report for one asset |
 
 ### What the quality words mean
 
@@ -147,6 +150,35 @@ The free plan allows 10,000 calls a month. Each run uses 1 call for the market l
 - **stale**: the provider's own data was old when we received it.
 
 Every problem is written to the database (`data_issues`) and the log file. Provider data is **provider-reported**: this tool checks it for internal consistency, not for truth.
+
+## Phase 3a: screening and reports
+
+These commands work on whatever data you have collected (sample data is fine).
+
+```bash
+cio screen
+cio screen --min-market-cap 100M --limit 10
+cio report mock-coin-001
+cio report mock-coin-001 --save
+```
+
+### What `cio screen` does
+
+It checks every asset in the newest snapshot against a few simple rules and shows, for each check, whether it **passed**, **failed**, or was **not evaluated**. Missing information is never counted as a pass.
+
+| Outcome | Meaning |
+|---|---|
+| `reject` | At least one check failed. One failure is enough, however much else passed |
+| `research` (further research required) | Every check we could make passed, but some checks cannot be made yet |
+| `eligible` | Every check passed and none was left unchecked. **Not possible yet**, and it would never mean "buy" |
+
+The checks we can make today: market cap, 24-hour volume, days of history, and whether the data is fresh with a usable price. Three checks have no data source yet and always show as not evaluated: contract verified and audited, holder concentration, and listing on at least two reputable exchanges.
+
+The default thresholds ($50M market cap, $1M volume, 180 days) are **experimental starting points, not investment rules**. Change them with `--min-market-cap`, `--min-volume` and `--min-history-days`. Amounts understand `K`, `M` and `B`, for example `250K`, `50M`, `1.5B`. Putting an asset on a watchlist is your decision, not the screener's.
+
+### What `cio report ASSET_ID` does
+
+It writes a 20-section research report for one asset: the screen result, market numbers, supply numbers, price history statistics (changes, largest fall, volatility, best and worst day), data problems, and the raw files behind every number. Sections we have no data for say **"Not available yet"** and name what is missing. It gives no score, no forecast and no recommendation. Use the asset ID shown by `cio top`. `--save` also saves the report in `data/<mode>/reports/`.
 
 ## Each time you come back
 
@@ -186,7 +218,11 @@ crypto-intelligence-os/
     pipeline.py          one ingestion run: fetch, save raw, check, store
     validation.py        checks and cleans provider data; records every problem
     storage.py           raw file archive and the SQLite database
-    reporting.py         the text shown by `cio status`, `cio top` and run reports
+    reporting.py         the text shown by `cio status`, `cio top`, `cio screen` and run reports
+    screener.py          the screening checks and outcomes
+    report.py            the 20-section asset research report
+    analytics.py         price-history calculations (returns, largest fall, volatility)
+    formatting.py        money, price, percent and age as readable text
     records.py           the data shapes shared by all parts
     providers/
       base.py            what every data provider must offer
@@ -215,6 +251,10 @@ crypto-intelligence-os/
 - **SQLite**: a small database stored in one file. It comes with Python.
 - **Mock data**: made-up sample data for testing. It is always labelled and never shown as real prices.
 - **Stale**: older than it should be.
+- **Screener**: a set of simple pass/fail checks. It narrows the list; it does not pick winners.
+- **Not evaluated**: a check we could not make. Unknown is not the same as fine.
+- **Volatility**: how much the price jumps around from day to day.
+- **Drawdown**: how far the price fell from an earlier high.
 - **Paper trading**: practice trades with pretend money. Never real.
 - **UTC**: one universal time zone used everywhere, so timestamps never get confusing.
 
@@ -247,4 +287,4 @@ crypto-intelligence-os/
 
 ## Next
 
-Phase 3 adds the dashboard and screener. Read `docs/ROADMAP.md`.
+Phase 3b adds the dashboard. Read `docs/ROADMAP.md`.
