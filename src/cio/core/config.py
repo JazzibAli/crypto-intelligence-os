@@ -32,6 +32,8 @@ CHOICES: dict[str, tuple[str, ...]] = {
 }
 # Settings that accept free text.
 FREE_TEXT: tuple[str, ...] = ("data_dir", "log_dir", "coingecko_api_key")
+# Whole-number settings and their allowed range (low, high).
+INT_RANGES: dict[str, tuple[int, int]] = {"coingecko_calls_per_minute": (1, 100)}
 
 
 class Secret:
@@ -61,6 +63,9 @@ class Settings:
     data_dir: Path = Path("data")
     log_dir: Path = Path("logs")
     coingecko_api_key: Secret | None = None
+    # How fast we call CoinGecko. Their free plan documents up to 100 per minute;
+    # 30 is a deliberately cautious default.
+    coingecko_calls_per_minute: int = 30
 
     @property
     def secret_values(self) -> list[str]:
@@ -108,7 +113,8 @@ def load_settings(
     raw = _read_raw_settings(env, dotenv_path)
     problems: list[str] = []
 
-    for name in sorted(set(raw) - set(CHOICES) - set(FREE_TEXT)):
+    known = set(CHOICES) | set(FREE_TEXT) | set(INT_RANGES)
+    for name in sorted(set(raw) - known):
         problems.append(
             f"{ENV_PREFIX}{name.upper()}: unknown setting "
             "(check the spelling against .env.example)"
@@ -125,6 +131,21 @@ def load_settings(
             problems.append(
                 f"{ENV_PREFIX}{name.upper()}: '{raw[name]}' is not allowed "
                 f"(choose one of: {', '.join(allowed)})"
+            )
+
+    for name, (low, high) in INT_RANGES.items():
+        if name not in raw:
+            continue
+        try:
+            number = int(raw[name])
+        except ValueError:
+            problems.append(f"{ENV_PREFIX}{name.upper()}: '{raw[name]}' is not a whole number")
+            continue
+        if low <= number <= high:
+            values[name] = number
+        else:
+            problems.append(
+                f"{ENV_PREFIX}{name.upper()}: {number} is outside the allowed range {low} to {high}"
             )
 
     for name in ("data_dir", "log_dir"):

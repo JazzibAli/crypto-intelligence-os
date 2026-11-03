@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-31 (UTC)
+Last updated: 2026-11-02 (UTC)
 
 ## Status words
 
@@ -16,32 +16,42 @@ Crypto Intelligence OS (CIO): a local research, risk and paper-trading toolkit. 
 
 ## Current phase
 
-Phase 1: project foundation. Next: Phase 2, first data pipeline (see `ROADMAP.md`).
+Phase 2: first data pipeline. Next: your first live run, then Phase 3 (dashboard and screener). See `ROADMAP.md`.
 
-## Phase 1 status
+## Phase 1 (foundation)
 
-| Item | Implemented | Tested | Verified on your machine |
+Implemented and tested (see the test count below). **Verified:** you reported that `cio check` passes on your Linux computer.
+
+## Phase 2 status
+
+| Item | Implemented | Tested | Verified with real data |
 |---|---|---|---|
-| Project layout and packaging (`pyproject.toml`, `src/` layout) | Yes | Yes: installed into a fresh virtual environment, the `cio` command ran | Not yet |
-| Settings from `.env` (`config.py`) | Yes | Yes: 16 automated tests | Not yet |
-| Logging with UTC times and secret redaction (`logging_setup.py`) | Yes | Yes: 9 automated tests | Not yet |
-| Safety lock (`safety.py`) | Yes | Yes: 4 automated tests | Not yet |
-| Command line: `cio check` (`main.py`) | Yes | Yes: 8 automated tests and a manual run | Not yet |
-| Template and Git-ignore guards (`.env.example`, `.gitignore`) | Yes | Yes: 2 automated tests, plus a scratch Git repository where `.env` stayed out of the commit | Not yet |
+| Mock provider (made-up, clearly labelled data) | Yes | Yes | Not applicable |
+| CoinGecko provider (requests, pacing, retries, errors) | Yes | Only against a fake network (24 provider tests together with the mock provider) | **Not yet. Needs your key** |
+| Validation and normalization (`validation.py`) | Yes | Yes: 32 tests | Not yet |
+| Raw archive and SQLite database (`storage.py`) | Yes | Yes: 13 tests | Not yet |
+| Ingestion run: fetch, save raw, check, store, re-run safely (`pipeline.py`) | Yes | Yes: 15 tests | Not yet |
+| Text reports (`cio status`, `cio top`, run summary) | Yes | Yes: 7 tests | Not yet |
+| Commands `cio ingest`, `cio status`, `cio top` | Yes | Yes: 15 command-line tests | Not yet |
+| New setting `CIO_COINGECKO_CALLS_PER_MINUTE`, quieter console logging | Yes | Yes | Not yet |
+| Full-size mock run (250 assets x 365 days) | Yes | Manual: finished in about 3 seconds, 91,250 rows, about 32 MB | Not yet |
 | Documentation | Yes | Not applicable | Not yet |
 
-**Test evidence:** 39 tests, all passing, run with Python's built-in `unittest` runner on 2026-10-31 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
+**Test evidence:** 142 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-02 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`. Per file: config 19, command line 15, pipeline 15, providers 24, validation 32, storage 13, logging 11, reporting 7, safety 4, project files 2.
 
 ## Known limitations
 
-- Not yet run on your computer. Your run of the README steps is the verification.
-- `pytest` itself was not run (it was not available in the sandbox). It should collect the same 39 tests.
-- `cio check` creates `data/` and `logs/` in the folder you run it from, so run it from the project folder.
+- **The live CoinGecko provider has never talked to the real service.** Its requests follow CoinGecko's documentation (read 2026-11-02), and it is tested against a fake network. The first live run is the real test. Small differences from the documentation are possible.
+- Not yet checked against the real service: whether the daily series ends with an extra "right now" point (handled either way), the shape of error messages, and whether the custom `User-Agent` is accepted.
+- CoinGecko's attribution wording and format are not yet verified.
+- `pytest` itself was not run (not available in the sandbox). It should collect the same 142 tests.
 - Only tested on Python 3.12. The project asks for 3.10 or newer.
+- Every day's first run needs one call per asset. See the README table for monthly costs.
+- Mock data has no flaws, so it never shows flagged rows. The validation tests cover those cases with damaged data.
 
 ## Known bugs
 
-None known.
+None known. One bug was found and fixed during testing: two runs started within the same second used the same run ID. A regression test covers it.
 
 ## Technical decisions
 
@@ -49,27 +59,29 @@ See `DECISIONS.md`.
 
 ## Data providers
 
-CoinGecko free Demo plan is planned for Phase 2. Facts verified on 2026-10-31 are in `DECISIONS.md`. No provider code exists yet.
+CoinGecko free Demo plan. Facts and sources are in `DECISIONS.md`.
 
-## Database schema
+## Database schema (version 1, SQLite)
 
-Not started (Phase 3).
+`ingestion_runs` (one row per run), `market_snapshots` (one row per asset per run), `daily_history` (one row per asset per date), `data_issues` (every warning and error). Every stored row names the raw file it came from.
 
 ## Security controls in place
 
 - `.env` is ignored by Git (tested)
-- API keys are wrapped so they cannot appear in printouts (tested)
-- Log output hides known keys, including inside error traces (tested)
+- API keys cannot appear in printouts (tested), are sent in a header and never in the URL (tested), and are hidden in logs including error traces (tested)
 - Misspelled settings are rejected, and error messages never print secret values (tested)
 - Live trading is a constant that no setting can change (tested)
+- Raw responses are never overwritten (tested)
+- Mock and live data are stored in separate folders (tested)
 - No wallet, exchange login or seed phrase is needed or accepted
 
 ## Outstanding tasks
 
-1. You: run the README setup on your Linux computer and report what you see
-2. You: create a free CoinGecko Demo key (Phase 2). Keep it only in `.env`. Never paste it into a chat
-3. Later: Pakistan regulatory and tax verification (separate track)
+1. You: copy the Phase 2 update into your project and run the README steps with sample data
+2. You: create a free CoinGecko Demo key. Keep it only in `.env`. Never paste it into a chat
+3. You: do the small live test run (`cio ingest --top 20 --history-top 5`) and report what you see
+4. Later: Pakistan regulatory and tax verification (separate track)
 
 ## Next development step
 
-Phase 2, step 1: read CoinGecko's current documentation, confirm the exact endpoints and response fields, then build the mock provider and its tests before any live call.
+After the live run works: Phase 3, starting with the dashboard's Market Overview page and a screener that shows "not evaluated" for anything it cannot check.

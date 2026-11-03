@@ -7,7 +7,7 @@ The smallest system that is genuinely useful. It costs nothing to run and never 
 1. Project setup (Phase 1)
 2. One real market-data provider: CoinGecko free "Demo" plan
 3. Historical collection: top ~250 coins by market cap, 1 year of daily history
-4. Local storage in one DuckDB file, with raw responses kept untouched
+4. Local storage in one SQLite file (built into Python), with raw responses kept untouched as JSON files
 5. Validation: schema, ranges, duplicates, freshness. Problems are flagged, never silently filled
 6. Basic market analysis: returns, volatility, drawdown, simple indicators
 7. Screener with configurable filters (market cap, volume, history length). Anything that cannot be checked is shown as "not evaluated"
@@ -41,6 +41,6 @@ Data layers. Never skip a layer and never overwrite the raw layer:
 4. Derived analytics
 5. Research conclusions
 
-Package folders are added only when a phase needs them: `providers/`, `validation/` and `storage/` in Phase 2; `market/` and `dashboard/` in Phase 3; `research/` in Phase 4; `risk/` in Phase 5; and so on.
+Modules are added only when a phase needs them: `providers/`, `validation.py`, `storage.py`, `pipeline.py` and `reporting.py` in Phase 2; `market/` and `dashboard/` in Phase 3; `research/` in Phase 4; `risk/` in Phase 5; and so on.
 
 Rules that apply everywhere: UTC timestamps; assets identified by provider ID (plus contract address when known), never by ticker alone; missing data stays missing; mock data is always labelled.

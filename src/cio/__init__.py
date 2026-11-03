@@ -3,4 +3,4 @@
 Research and decision support only. It never trades real money.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

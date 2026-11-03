@@ -71,6 +71,10 @@ def setup_logging(settings: Settings) -> logging.Logger:
     except OSError as exc:
         file_problem = exc
 
+    # The console stays quiet (warnings and errors only) unless you ask for DEBUG;
+    # the log file always records everything at the chosen level.
+    if settings.log_level == "INFO":
+        handlers[0].setLevel(logging.WARNING)
     formatter = UTCFormatter(LOG_FORMAT, datefmt=DATE_FORMAT)
     redactor = SecretRedactingFilter(settings.secret_values)
     for handler in handlers:

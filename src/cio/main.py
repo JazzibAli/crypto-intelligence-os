@@ -1,8 +1,12 @@
 """Command-line entry point.
 
 Usage:
-    cio check              (after ``pip install -e .``)
-    python -m cio check    (works from the project folder)
+    cio check                 verify that your setup works
+    cio ingest                fetch data (mock sample data unless CIO_DATA_MODE=live)
+    cio status                how fresh is the stored data?
+    cio top                   show the newest market snapshot
+
+``python -m cio <command>`` works the same way.
 """
 
 from __future__ import annotations
@@ -14,9 +18,16 @@ from pathlib import Path
 
 from cio import __version__
 from cio.core.config import Settings, load_settings
-from cio.core.exceptions import ConfigError
+from cio.core.exceptions import CIOError, ConfigError
 from cio.core.logging_setup import LOGGER_NAME, setup_logging
 from cio.core.safety import LIVE_TRADING_ENABLED, ZERO_INVESTMENT_MODE
+from cio.core.timeutil import utc_now
+from cio.pipeline import run_ingest
+from cio.providers.base import PER_PAGE_MAX, Provider
+from cio.providers.coingecko import CoinGeckoProvider
+from cio.providers.mock import MockProvider
+from cio.reporting import MONTHLY_CALL_LIMIT, banner, format_report, format_status, format_top
+from cio.storage import Database
 
 MIN_PYTHON = (3, 10)
 
@@ -87,6 +98,60 @@ def run_check(settings: Settings) -> int:
     return 0
 
 
+def build_provider(settings: Settings) -> Provider:
+    """Mock mode gives made-up sample data. Live mode talks to CoinGecko."""
+    if settings.data_mode == "mock":
+        return MockProvider()
+    if settings.coingecko_api_key is None:
+        raise ConfigError("live mode needs CIO_COINGECKO_API_KEY in your .env file")
+    return CoinGeckoProvider(
+        settings.coingecko_api_key, calls_per_minute=settings.coingecko_calls_per_minute
+    )
+
+
+def data_root(settings: Settings) -> Path:
+    """Mock and live data live in separate folders so they can never mix."""
+    return settings.data_dir / settings.data_mode
+
+
+def run_ingest_command(settings: Settings, args: argparse.Namespace) -> int:
+    provider = build_provider(settings)
+    root = data_root(settings)
+    print(banner(settings.data_mode))
+    print(f"Data folder: {root}")
+    if not provider.is_mock:
+        pages = -(-args.top // PER_PAGE_MAX)
+        history = 0 if args.skip_history else (args.history_top or args.top)
+        print(f"This run may use up to about {pages + history} API calls "
+              f"(free plan: {MONTHLY_CALL_LIMIT:,} per month). Limit for this run: {args.max_calls}.")
+        if history:
+            minutes = history / settings.coingecko_calls_per_minute
+            print(f"At {settings.coingecko_calls_per_minute} calls per minute the history part can take "
+                  f"about {minutes:.0f} minute(s) on the first run.")
+    print()
+    report = run_ingest(
+        provider, root, top=args.top, days=args.days, history_top=args.history_top,
+        skip_history=args.skip_history, max_calls=args.max_calls,
+        progress=lambda text: print(text, flush=True),
+    )
+    print()
+    print(format_report(report))
+    return 0 if report.status == "ok" else 1
+
+
+def _bounded(low: int, high: int):
+    def parse(text: str) -> int:
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"'{text}' is not a whole number") from None
+        if not low <= value <= high:
+            raise argparse.ArgumentTypeError(f"must be between {low} and {high}")
+        return value
+
+    return parse
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cio",
@@ -95,7 +160,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"cio {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="command")
+
     commands.add_parser("check", help="verify that your setup works")
+
+    ingest = commands.add_parser(
+        "ingest", help="fetch the top assets and their daily history (mock data unless CIO_DATA_MODE=live)"
+    )
+    ingest.add_argument("--top", type=_bounded(1, 1000), default=250, help="how many assets (default 250)")
+    ingest.add_argument("--days", type=_bounded(2, 365), default=365,
+                        help="days of history on the first run (default 365, the free-plan maximum)")
+    ingest.add_argument("--history-top", type=_bounded(1, 1000), default=None,
+                        help="fetch history only for the top N assets (default: all of --top)")
+    ingest.add_argument("--skip-history", action="store_true", help="fetch only the market snapshot")
+    ingest.add_argument("--max-calls", type=_bounded(1, 10_000), default=300,
+                        help="stop after this many API calls in one run (default 300)")
+
+    commands.add_parser("status", help="show how fresh the stored data is")
+
+    top = commands.add_parser("top", help="show the newest market snapshot")
+    top.add_argument("--n", type=_bounded(1, 250), default=10, help="how many rows (default 10)")
     return parser
 
 
@@ -113,8 +196,20 @@ def main(argv: list[str] | None = None) -> int:
 
     setup_logging(settings)
 
-    if args.command == "check":
-        return run_check(settings)
+    try:
+        if args.command == "check":
+            return run_check(settings)
+        if args.command == "ingest":
+            return run_ingest_command(settings, args)
+        if args.command == "status":
+            print(format_status(Database(data_root(settings) / "cio.sqlite3"), settings.data_mode, utc_now()))
+            return 0
+        if args.command == "top":
+            print(format_top(Database(data_root(settings) / "cio.sqlite3"), settings.data_mode, args.n, utc_now()))
+            return 0
+    except CIOError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
     parser.print_help()
     return 0

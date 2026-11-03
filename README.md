@@ -4,13 +4,13 @@ A step-by-step toolkit for **researching** cryptocurrencies, understanding risk,
 
 > **It never trades real money.** Live trading is switched off inside the code, and no setting can switch it on.
 
-**Status:** Phase 1, project foundation. `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
+**Status:** Phase 2, first data pipeline. `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
 
 ## What you need
 
 - A Linux computer with internet access
 - Python 3.10 or newer and Git (installed in step 1)
-- No paid services and no accounts yet
+- No paid services. Real market data (Phase 2) needs a free CoinGecko account
 
 ## Setup (about 10 minutes)
 
@@ -59,24 +59,7 @@ python -m unittest discover -s tests
 cio check
 ```
 
-Expected: the tests finish with `Ran 39 tests` and `OK`. `cio check` prints this (your Python version may differ):
-
-```text
-Crypto Intelligence OS - environment check
-
-[OK]   Python 3.12.3 (3.10 or newer is needed)
-[OK]   Settings loaded (environment: development, log level: INFO)
-[INFO] Data mode: MOCK - built-in sample data only, never shown as real prices
-[OK]   Data folder is writable: data
-[OK]   Log folder is writable: logs
-[INFO] CoinGecko API key: not set (not needed until Phase 2)
-[OK]   Live trading: DISABLED (no setting can enable it)
-[INFO] Zero-investment mode: ON
-
-All checks passed. The Phase 1 foundation is working.
-```
-
-`pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
+Expected: the tests finish with `Ran 142 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
 
 **6. Save your work with Git.** A commit is a saved snapshot you can return to.
 
@@ -91,15 +74,87 @@ git commit -m "Phase 1: project foundation"
 
 Look at the `git status` list before committing: **`.env` must not appear in it.** If it does, stop and ask for help.
 
+## Phase 2: collecting data
+
+Run all `cio` commands from the project folder, with the virtual environment switched on (`source .venv/bin/activate`).
+
+### Try it with sample data first (no account, no internet)
+
+```bash
+cio ingest
+cio status
+cio top
+```
+
+This uses **mock data**: made-up coins called `mock-coin-001` and so on. It is for testing and learning. Every screen says it is mock data, and it is stored in `data/mock/`, away from real data.
+
+### Then use real data from CoinGecko
+
+1. Create a free account at <https://www.coingecko.com/en/api/pricing>, then open the Developer Dashboard (<https://www.coingecko.com/en/developers/dashboard>) and click **+ Add New Key**. Choose the free **Demo** plan.
+2. Put the key in your settings file. Open it with `nano .env`, set these two lines, and save (Ctrl+O, Enter, Ctrl+X):
+
+```text
+CIO_DATA_MODE=live
+CIO_COINGECKO_API_KEY=paste-your-key-here
+```
+
+   Never paste the key into a chat, a screenshot or Git.
+3. Do a **small test run first**. It uses about 6 of your monthly calls:
+
+```bash
+cio ingest --top 20 --history-top 5
+cio status
+cio top
+```
+
+4. If that looks right, run the full collection (about 251 calls, roughly 9 minutes at the default speed):
+
+```bash
+cio ingest
+```
+
+Real data is stored in `data/live/`. Every response is also saved untouched under `data/live/raw/`, so any number can be traced back to what CoinGecko actually sent. Never edit those files.
+
+### Mind your monthly allowance
+
+The free plan allows 10,000 calls a month. Each run uses 1 call for the market list plus 1 call for every asset whose history is not up to date. The first run fetches a year of history. After that, a run only fetches the missing days, but it still needs one call per asset on each new day.
+
+| How you run it | Calls per month (about) |
+|---|---|
+| `cio ingest` once a week, 250 assets | 1,300 |
+| `cio ingest` every day, 250 assets | 7,500 |
+| `cio ingest --history-top 50` every day | 1,500 |
+
+`cio status` shows how many calls this tool has counted this month. Runs also stop by themselves after `--max-calls` calls (default 300).
+
+### The commands
+
+| Command | What it does |
+|---|---|
+| `cio ingest` | Fetch the market list and daily history, check it, store it |
+| `cio ingest --top 50` | Only the top 50 assets |
+| `cio ingest --history-top 20` | History for only the top 20 |
+| `cio ingest --skip-history` | Only the market snapshot (1 call) |
+| `cio ingest --days 90` | Days of history on the first run (default 365, the free-plan maximum) |
+| `cio ingest --max-calls 100` | Stop after 100 calls in this run |
+| `cio status` | How fresh is the stored data? Problems in the last run? |
+| `cio top --n 10` | The newest market snapshot, largest first |
+
+### What the quality words mean
+
+- **ok**: no problems found.
+- **flagged**: something was missing or looked wrong (for example a missing market cap). The odd value is stored as *missing*, never replaced with a guess.
+- **stale**: the provider's own data was old when we received it.
+
+Every problem is written to the database (`data_issues`) and the log file. Provider data is **provider-reported**: this tool checks it for internal consistency, not for truth.
+
 ## Each time you come back
 
 ```bash
 cd path/to/crypto-intelligence-os
 source .venv/bin/activate
-cio check
+cio status
 ```
-
-Run `cio` commands from the project folder: `cio check` creates the `data/` and `logs/` folders in the folder you are in.
 
 ## Settings
 
@@ -108,11 +163,12 @@ Settings live in `.env` (copied from `.env.example`). Every name starts with `CI
 | Setting | Default | Meaning |
 |---|---|---|
 | `CIO_ENV` | `development` | `development`, `test` or `production` (a label for now) |
-| `CIO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Use `DEBUG` to see more detail in the log |
-| `CIO_DATA_MODE` | `mock` | `mock` = sample data, always labelled. `live` = real provider data (needs a key; provider code arrives in Phase 2) |
-| `CIO_DATA_DIR` | `data` | Where downloaded data will be stored |
+| `CIO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. The log file records this level. The screen shows only warnings, unless you choose `DEBUG` |
+| `CIO_DATA_MODE` | `mock` | `mock` = made-up sample data, always labelled. `live` = real CoinGecko data (needs a key) |
+| `CIO_COINGECKO_API_KEY` | empty | Your free CoinGecko "Demo" key. Keep it only in `.env` |
+| `CIO_COINGECKO_CALLS_PER_MINUTE` | `30` | How fast we call CoinGecko (1 to 100). Lower it if you see rate-limit messages |
+| `CIO_DATA_DIR` | `data` | Where data is stored (`data/mock` and `data/live`) |
 | `CIO_LOG_DIR` | `logs` | Where `cio.log` is written |
-| `CIO_COINGECKO_API_KEY` | empty | Free CoinGecko "Demo" key, needed from Phase 2. Keep it only in `.env` |
 
 There is deliberately **no** setting for live trading.
 
@@ -127,15 +183,24 @@ crypto-intelligence-os/
   docs/                  roadmap, MVP scope, risks, decisions, status
   src/cio/
     main.py              the `cio` command
+    pipeline.py          one ingestion run: fetch, save raw, check, store
+    validation.py        checks and cleans provider data; records every problem
+    storage.py           raw file archive and the SQLite database
+    reporting.py         the text shown by `cio status`, `cio top` and run reports
+    records.py           the data shapes shared by all parts
+    providers/
+      base.py            what every data provider must offer
+      mock.py            made-up sample data
+      coingecko.py       the real CoinGecko provider
     core/
       config.py          reads and validates settings
       logging_setup.py   logging: UTC times, log file, secrets hidden
       safety.py          hard safety rules (live trading stays off)
+      timeutil.py        UTC time helpers
       exceptions.py      project-specific errors
   tests/                 automatic tests
+  data/                  created when you run `cio ingest` (never saved in Git)
 ```
-
-More folders are added only when a phase needs them.
 
 ## Words you will meet
 
@@ -143,16 +208,22 @@ More folders are added only when a phase needs them.
 - **Virtual environment (`.venv`)**: a private folder of Python packages for one project.
 - **Environment variable / `.env`**: a named setting. `.env` is a file of them. Secrets such as API keys live there.
 - **Git commit**: a saved snapshot of your project.
+- **API and API key**: an API is how programs ask a service for data. The key is your personal password for it.
+- **Rate limit**: how many requests a service allows per minute or month. Going over gets you blocked for a while.
+- **Raw data**: the exact response the provider sent. We keep it untouched so numbers can be traced.
+- **Snapshot**: all assets' numbers at one moment. Each run adds a new one.
+- **SQLite**: a small database stored in one file. It comes with Python.
 - **Mock data**: made-up sample data for testing. It is always labelled and never shown as real prices.
+- **Stale**: older than it should be.
 - **Paper trading**: practice trades with pretend money. Never real.
 - **UTC**: one universal time zone used everywhere, so timestamps never get confusing.
 
 ## Security basics
 
 - `.env` is listed in `.gitignore`, so Git will not save it. Check with `git status`.
+- The CoinGecko key is sent in a request header, never in the web address, and it is hidden in logs and error messages.
 - Never paste keys into chats, screenshots or commits. If one leaks, delete it in the provider's dashboard and create a new one.
 - This project needs no wallet, no exchange login and no seed phrase. Never give those to any tool or person.
-- Logs hide the keys the program knows about, but also keep keys out of URLs and messages you write yourself.
 
 ## Troubleshooting
 
@@ -164,9 +235,16 @@ More folders are added only when a phase needs them.
 | `pytest: command not found` | Run `pip install -e ".[dev]"` inside the virtual environment, or use `python -m unittest discover -s tests` |
 | `requires a different Python` or a version below 3.10 | Your Linux is too old for the default Python. Tell me your distribution and version |
 | `Configuration problem: CIO_...: unknown setting` | A name in `.env` is misspelled. Compare it with `.env.example` |
+| `'live' needs CIO_COINGECKO_API_KEY` | You set `CIO_DATA_MODE=live` but no key. Add the key, or set the mode back to `mock` |
+| `CoinGecko rejected the API key (HTTP 401)` | The key is wrong or is not a Demo key. Check `.env`: no quotes, no spaces, saved |
+| `HTTP 429` or `gave up after 5 attempts` | Too many requests. Wait a few minutes, lower `CIO_COINGECKO_CALLS_PER_MINUTE`, run `cio ingest` again |
+| `HTTP 403` | CoinGecko or your network blocked the request. Try again later or on another network, and tell me what you see |
+| `network problem` | Check your internet connection |
+| Run status `partial` | Some assets failed or the call limit was reached. Run `cio ingest` again: it only fetches what is missing |
+| `cio status` shows `[STALE]` | The data is old. Run `cio ingest` |
 | `[FAIL] Data folder is writable` | You are in a folder you cannot write to. Run from the project folder in your home directory |
 | `pip` cannot download packages | Check your internet connection or proxy |
 
 ## Next
 
-Phase 2 builds the first data pipeline. Read `docs/ROADMAP.md`.
+Phase 3 adds the dashboard and screener. Read `docs/ROADMAP.md`.

@@ -43,6 +43,7 @@ class IsolatedTestCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
         self.addCleanup(reset_cio_logger)
+        logging.getLogger("cio").addHandler(logging.NullHandler())  # keeps test output quiet
 
     def set_env(self, **values: str) -> None:
         """Set environment variables for the rest of this test."""

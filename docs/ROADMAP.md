@@ -23,7 +23,7 @@ These are planning estimates for one beginner working alone, not promises. Effor
 - **Deliverables:** `MVP_SCOPE.md`, `ROADMAP.md`, `RISKS.md`, `DECISIONS.md`
 - **Done when:** you have read them and agree with the scope.
 
-## Phase 1: Project foundation (delivered; waiting for your verification)
+## Phase 1: Project foundation (done: you reported `cio check` passing)
 
 - **Features:** project layout, virtual environment, dependency file, settings from `.env`, logging with UTC times and secret redaction, safety lock, `cio check`, tests, docs.
 - **Depends on:** Linux, Python 3.10+, Git.
@@ -31,19 +31,19 @@ These are planning estimates for one beginner working alone, not promises. Effor
 - **Tests:** settings, logging, safety rules, command line, template files.
 - **Done when:** the tests pass on your machine, `cio check` shows no `[FAIL]`, and your first Git commit exists without `.env` in it.
 
-## Phase 2: First data pipeline (CoinGecko free Demo plan)
+## Phase 2: First data pipeline (CoinGecko free Demo plan) - delivered; waiting for your live run
 
-- **Features:** list of the top ~250 coins; 1-year daily history; raw JSON saved untouched with timestamps; validation (schema, ranges, duplicates, freshness); normalization; retry with backoff; throttling; mock provider; freshness checks.
-- **Depends on:** Phase 1 and a free CoinGecko Demo key (stored only in `.env`).
-- **Decisions:** HTTP library; Pydantic for response validation; provider coin ID as the stable asset ID; first step is reading CoinGecko's documentation to confirm the exact endpoints and fields. Nothing is assumed.
-- **Tests:** mock provider; bad responses (missing fields, negative prices, duplicates, stale data, HTTP 429 and 500).
-- **Done when:** a backfill that you run stores data; running it again does not duplicate anything; failures are logged and visible.
-- **Risks:** 10,000 calls a month on the free plan; provider changes; attribution rules.
+- **Features:** list of the top ~250 coins; 1-year daily history (then only the missing days); raw JSON saved untouched; validation with every problem recorded; normalization into SQLite; throttling and retry with backoff; mock provider; freshness checks; `cio ingest`, `cio status`, `cio top`.
+- **Depends on:** Phase 1 and a free CoinGecko Demo key (stored only in `.env`) for live data.
+- **Decisions:** see `DECISIONS.md` (D-003, D-010 to D-015). Endpoints and fields were read from CoinGecko's documentation on 2026-11-02.
+- **Tests:** mock provider; a fake network for the CoinGecko provider (retries, 429, 401, bad JSON, pacing); bad data cases; re-runs; partial failures; full command line.
+- **Done when:** a live run that you start stores real data, `cio status` shows it fresh, running again does not duplicate anything, and failures are visible.
+- **Risks:** 10,000 calls a month on the free plan; real responses may differ from the documentation in small ways (the live provider has only been tested against a fake network so far); attribution rules.
 
-## Phase 3: Database, dashboard, screener
+## Phase 3: Dashboard, screener, richer schema
 
-- **Features:** DuckDB schema (assets, observations, daily history, source registry, data-quality results); Market Overview; Screener with configurable filters and "not evaluated" for missing data; Asset Detail; freshness badges; CoinGecko attribution; markdown research report.
-- **Depends on:** Phase 2 data. Adds DuckDB, pandas and Streamlit.
+- **Features:** extend the SQLite schema (migrations); Market Overview; Screener with configurable filters and "not evaluated" for missing data; Asset Detail; freshness badges; CoinGecko attribution; markdown research report.
+- **Depends on:** Phase 2 data. Adds Streamlit and pandas. DuckDB is added only if analysis needs it.
 - **Tests:** schema and migration, screener logic, report generation, dashboard smoke test.
 - **Done when:** the dashboard shows stored data with source, timestamp and freshness, and mock data is clearly labelled.
 

@@ -95,3 +95,17 @@ class DotenvFile(IsolatedTestCase):
         Path(".env").write_text("CIO_LOG_LEVEL=WARNING\n", encoding="utf-8")
         load_settings()
         self.assertNotIn("CIO_LOG_LEVEL", os.environ)
+
+
+class CallRate(IsolatedTestCase):
+    def test_default_is_cautious(self):
+        self.assertEqual(load_settings(env={}).coingecko_calls_per_minute, 30)
+
+    def test_can_be_changed(self):
+        self.assertEqual(load_settings(env={"CIO_COINGECKO_CALLS_PER_MINUTE": "60"}).coingecko_calls_per_minute, 60)
+
+    def test_out_of_range_or_non_numeric_values_are_rejected(self):
+        for bad in ("0", "101", "-5", "fast", "2.5"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ConfigError, "CIO_COINGECKO_CALLS_PER_MINUTE"):
+                    load_settings(env={"CIO_COINGECKO_CALLS_PER_MINUTE": bad})
