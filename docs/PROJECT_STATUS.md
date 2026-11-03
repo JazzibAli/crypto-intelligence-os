@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-02 (UTC)
+Last updated: 2026-11-03 (UTC)
 
 ## Status words
 
@@ -16,7 +16,7 @@ Crypto Intelligence OS (CIO): a local research, risk and paper-trading toolkit. 
 
 ## Current phase
 
-Phase 3a (screener and reports) on top of Phase 2 (data pipeline). Next: your live run, then Phase 3b (dashboard). See `ROADMAP.md`.
+Phase 3b (dashboard) on top of Phase 3a (screener and reports) and Phase 2 (data pipeline). Next: your live run and a look at the dashboard in your browser, then Phase 4 (research modules). See `ROADMAP.md`.
 
 ## Phase 1 (foundation)
 
@@ -43,7 +43,16 @@ Implemented and tested. **Verified:** you reported that `cio check` passes on yo
 | Asset report (`report.py`): 20 sections | Yes | Yes: 15 tests, including hand-checked returns, largest fall, volatility and tokenomics ratios | Not yet |
 | Commands `cio screen` and `cio report` | Yes | Yes: 9 tests | Not yet |
 
-**Test evidence:** 198 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-02 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
+## Phase 3b (dashboard)
+
+| Item | Implemented | Tested | Verified on your machine |
+|---|---|---|---|
+| Report-to-HTML converter (`markdown_lite.py`) | Yes | Yes: 11 tests, including that provider text cannot become HTML | Not yet |
+| Price chart as SVG (`charts.py`) | Yes | Yes: 9 tests (gaps are not joined, points stay inside the drawing, labels escaped). Rendered to an image once and looked at | Not yet |
+| Dashboard pages (`dashboard.py`) | Yes | Yes: 17 tests (self-contained pages, working links, hostile text, freshness, banners, empty states) | Not yet |
+| Command `cio dashboard` | Yes | Yes: 5 command tests | Not yet |
+
+**Test evidence:** 240 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-03 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
 
 ## Known limitations
 
@@ -51,9 +60,11 @@ Implemented and tested. **Verified:** you reported that `cio check` passes on yo
 - Not yet checked against the real service: whether the daily series ends with an extra "right now" point (handled either way), the shape of error messages, and whether the custom `User-Agent` is accepted.
 - The screener has only four checks it can make. Three more (verified contract, holder concentration, exchange listings) have no data source, so **no asset can be "eligible"**. This is intended.
 - On real data, many assets may show data warnings or missing values that mock data never has. The screener and report handle these cases (they are tested with damaged data), but real-data behaviour is unseen.
+- **The dashboard has not been seen in a real browser.** It was rendered once with an old, limited renderer (which cannot show the card grid or dark mode), and its structure is tested. Real browsers should show it correctly, but report anything that looks wrong.
+- The dashboard is static: no sorting or filtering in the browser, and freshness labels are measured at the time the pages are made.
 - The report's history statistics use at most one year of data and today's top assets (survivorship bias).
 - CoinGecko's attribution wording and format are not yet verified.
-- `pytest` itself was not run (not available in the sandbox). It should collect the same 198 tests.
+- `pytest` itself was not run (not available in the sandbox). It should collect the same 240 tests.
 - Only tested on Python 3.12. The project asks for 3.10 or newer.
 
 ## Known bugs
@@ -83,9 +94,9 @@ See `DECISIONS.md`.
 1. You: copy this update into your project (see the instructions in the chat) and run the checks
 2. You: create a free CoinGecko Demo key. Keep it only in `.env`. Never paste it into a chat
 3. You: do the small live test run (`cio ingest --top 20 --history-top 5`), then `cio status`, `cio screen` and `cio report` on real data, and report what you see
-4. Decide the dashboard technology (see `DECISIONS.md`)
+4. You: run `cio dashboard`, open the pages in your browser, and tell me what looks wrong or confusing
 5. Later: Pakistan regulatory and tax verification (separate track)
 
 ## Next development step
 
-Phase 3b: the dashboard (Market Overview, Screener, Asset Detail), once real data has been seen working.
+Phase 4, one research module at a time, starting with technical indicators (they need no new data), once real data has been seen working.

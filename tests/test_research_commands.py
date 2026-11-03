@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from cio.main import _amount
 from helpers import IsolatedTestCase, run_main
@@ -81,3 +82,38 @@ class ScreenAndReportCommands(IsolatedTestCase):
         code, _, err = run_main("report", "bitcoin")
         self.assertEqual(code, 1)
         self.assertIn("no data for 'bitcoin'", err)
+
+
+class DashboardCommand(IsolatedTestCase):
+    def test_dashboard_is_written_and_the_path_is_shown(self):
+        run_main("ingest", "--top", "6", "--days", "200")
+        code, out, _ = run_main("dashboard", "--asset-pages", "2")
+        self.assertEqual(code, 0)
+        self.assertIn("Dashboard written: 3 page(s)", out)
+        self.assertIn("index.html", out)
+        index = Path("data", "mock", "dashboard", "index.html")
+        self.assertIn("MOCK DATA", index.read_text(encoding="utf-8"))
+        self.assertEqual(len(list(Path("data", "mock", "dashboard", "assets").glob("*.html"))), 2)
+
+    def test_dashboard_can_open_the_browser(self):
+        run_main("ingest", "--top", "3", "--days", "10")
+        with mock.patch("cio.main.webbrowser.open") as opener:
+            code, _, _ = run_main("dashboard", "--open")
+        self.assertEqual(code, 0)
+        (url,) = opener.call_args.args
+        self.assertTrue(url.startswith("file://") and url.endswith("/dashboard/index.html"))
+
+    def test_dashboard_before_any_data_still_works(self):
+        code, _, _ = run_main("dashboard")
+        self.assertEqual(code, 0)
+        self.assertIn("No data yet", Path("data", "mock", "dashboard", "index.html").read_text(encoding="utf-8"))
+
+    def test_thresholds_apply_to_the_dashboard_too(self):
+        run_main("ingest", "--top", "12", "--days", "200")
+        run_main("dashboard", "--min-market-cap", "100B")
+        self.assertIn("$100.00B", Path("data", "mock", "dashboard", "index.html").read_text(encoding="utf-8"))
+
+    def test_bad_options_are_rejected(self):
+        for args in (("dashboard", "--asset-pages", "0"), ("dashboard", "--min-volume", "lots")):
+            with self.subTest(args=args):
+                self.assertEqual(run_main(*args)[0], 2)

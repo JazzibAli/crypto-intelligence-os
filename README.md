@@ -4,7 +4,7 @@ A step-by-step toolkit for **researching** cryptocurrencies, understanding risk,
 
 > **It never trades real money.** Live trading is switched off inside the code, and no setting can switch it on.
 
-**Status:** Phase 3a (screener and reports) on top of Phase 2 (data pipeline). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
+**Status:** Phase 3b (dashboard), on top of Phase 3a (screener and reports) and Phase 2 (data pipeline). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
 
 ## What you need
 
@@ -59,7 +59,7 @@ python -m unittest discover -s tests
 cio check
 ```
 
-Expected: the tests finish with `Ran 198 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
+Expected: the tests finish with `Ran 240 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
 
 **6. Save your work with Git.** A commit is a saved snapshot you can return to.
 
@@ -142,6 +142,8 @@ The free plan allows 10,000 calls a month. Each run uses 1 call for the market l
 | `cio screen` | Check every asset against simple, configurable rules |
 | `cio screen --outcome reject` | Show only rejected assets (also `further_research_required`) |
 | `cio report ASSET_ID` | A 20-section research report for one asset |
+| `cio dashboard` | Write the dashboard pages (open `index.html` in a browser) |
+| `cio dashboard --open --asset-pages 20` | Same, open the browser, only 20 asset pages |
 
 ### What the quality words mean
 
@@ -179,6 +181,25 @@ The default thresholds ($50M market cap, $1M volume, 180 days) are **experimenta
 ### What `cio report ASSET_ID` does
 
 It writes a 20-section research report for one asset: the screen result, market numbers, supply numbers, price history statistics (changes, largest fall, volatility, best and worst day), data problems, and the raw files behind every number. Sections we have no data for say **"Not available yet"** and name what is missing. It gives no score, no forecast and no recommendation. Use the asset ID shown by `cio top`. `--save` also saves the report in `data/<mode>/reports/`.
+
+## Phase 3b: the dashboard
+
+```bash
+cio dashboard
+```
+
+This writes a small website to `data/<mode>/dashboard/` (for example `data/mock/dashboard/`). It prints the path of `index.html`. Open it in your browser by double-clicking the file, or with `xdg-open` and that path, or run `cio dashboard --open`.
+
+- **Overview page**: how fresh the data is, totals for the assets collected, the ten largest assets, the screener results for every asset, and the data problems from the last run.
+- **One page per asset** (the 100 largest by default; change with `--asset-pages`): key numbers, a daily price chart, and the full 20-section report.
+- Screener thresholds can be changed here too: `cio dashboard --min-market-cap 100M`.
+
+Things to know:
+
+- The pages are **static files**. "FRESH" and "STALE" are measured at the moment the pages were made, and the footer says so. Run `cio dashboard` again after `cio ingest` to refresh them.
+- They contain **no JavaScript and load nothing from the internet**, so they work offline and cannot run code. The pages carry a MOCK DATA or LIVE DATA banner, and live pages show CoinGecko's attribution.
+- They are not interactive: you cannot sort or filter in the browser yet. Use `cio screen` options for that.
+- The dashboard folder is rebuilt each time. Do not keep your own files in it.
 
 ## Each time you come back
 
@@ -220,6 +241,9 @@ crypto-intelligence-os/
     storage.py           raw file archive and the SQLite database
     reporting.py         the text shown by `cio status`, `cio top`, `cio screen` and run reports
     screener.py          the screening checks and outcomes
+    dashboard.py         writes the dashboard HTML pages
+    charts.py            the price chart (drawn as SVG)
+    markdown_lite.py     turns the report's Markdown into safe HTML
     report.py            the 20-section asset research report
     analytics.py         price-history calculations (returns, largest fall, volatility)
     formatting.py        money, price, percent and age as readable text
@@ -287,4 +311,4 @@ crypto-intelligence-os/
 
 ## Next
 
-Phase 3b adds the dashboard. Read `docs/ROADMAP.md`.
+Phase 4 adds research modules one at a time. Read `docs/ROADMAP.md`.

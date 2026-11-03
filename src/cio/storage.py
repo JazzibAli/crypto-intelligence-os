@@ -336,3 +336,11 @@ class Database:
             (asset_id, limit),
         ).fetchall()
         return [(r["raw_file"], r["newest"]) for r in rows]
+
+    def issue_codes(self, conn, run_id: str, limit: int = 10) -> list[tuple[str, str, int]]:
+        rows = conn.execute(
+            "SELECT severity, code, COUNT(*) AS n FROM data_issues WHERE run_id=? "
+            "GROUP BY severity, code ORDER BY n DESC, code LIMIT ?",
+            (run_id, limit),
+        ).fetchall()
+        return [(r["severity"], r["code"], r["n"]) for r in rows]

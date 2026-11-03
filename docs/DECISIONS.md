@@ -26,6 +26,10 @@ Dates are UTC. "Verified" means the provider's own page was read on that date.
 | D-018 | 2026-11-02 | Default thresholds ($50M market cap, $1M volume, 180 days of history) are experimental and configurable. They come from the specification's examples | They are starting points, not investment rules |
 | D-019 | 2026-11-02 | Data integrity (stale data or no usable price) fails the screen. Minor warnings (such as supply figures that disagree) are reported but do not reject | A rejection should mean something serious; minor warnings stay visible in the report |
 | D-020 | 2026-11-02 | The report gives no score, forecast or recommendation. Sections without data say "Not available yet" and name what is missing | Quality, risk and confidence must not be merged into one misleading number |
+| D-021 | 2026-11-03 | The dashboard is a set of generated, static HTML pages (`cio dashboard`) instead of Streamlit | Streamlit cannot run in the author's sandbox, so it would reach you untested. Generated pages need no extra package, work offline, are fully testable, and cannot run code. Streamlit can still be added later if you need sorting and filtering |
+| D-022 | 2026-11-03 | The pages contain no JavaScript and load nothing external; a Content-Security-Policy tag enforces this. All text is HTML-escaped | Provider-supplied text (names, symbols) is untrusted input and must never become code |
+| D-023 | 2026-11-03 | FRESH and STALE labels on the dashboard are measured at generation time, and the pages say so | A static page cannot know how old it is when you open it |
+| D-024 | 2026-11-03 | Asset pages reuse the report: the Markdown report is converted to HTML by a small converter that supports only what the report uses | One source of truth for the report text |
 
 ## Data provider: CoinGecko Demo plan
 
@@ -54,7 +58,6 @@ Dates are UTC. "Verified" means the provider's own page was read on that date.
 
 ## Open items
 
-- Dashboard technology (Phase 3b): Streamlit or a generated HTML page. Streamlit cannot be run in the author's sandbox, so it would reach you untested. A generated HTML page can be fully tested first
 - Pakistan regulatory and tax verification (separate track, primary sources only)
 - A second data source for deeper history (candidate: Binance public market data; availability from your network is unverified)
 - Check CoinGecko's attribution wording before the dashboard is published

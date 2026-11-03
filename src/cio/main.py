@@ -7,6 +7,7 @@ Usage:
     cio top                   show the newest market snapshot
     cio screen                check every asset against simple, configurable rules
     cio report ASSET_ID       write a research report for one asset
+    cio dashboard             write HTML pages you open in a browser
 
 ``python -m cio <command>`` works the same way.
 """
@@ -17,6 +18,7 @@ import argparse
 import logging
 import re
 import sys
+import webbrowser
 from pathlib import Path
 
 from cio import __version__
@@ -24,7 +26,8 @@ from cio.core.config import Settings, load_settings
 from cio.core.exceptions import CIOError, ConfigError, DataNotFoundError
 from cio.core.logging_setup import LOGGER_NAME, setup_logging
 from cio.core.safety import LIVE_TRADING_ENABLED, ZERO_INVESTMENT_MODE
-from cio.core.timeutil import to_iso, utc_now
+from cio.core.timeutil import utc_now
+from cio.dashboard import build_dashboard
 from cio.pipeline import run_ingest
 from cio.providers.base import PER_PAGE_MAX, Provider
 from cio.providers.coingecko import CoinGeckoProvider
@@ -191,6 +194,20 @@ def run_report_command(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def run_dashboard_command(settings: Settings, args: argparse.Namespace) -> int:
+    root = data_root(settings)
+    out_dir = root / "dashboard"
+    written = build_dashboard(Database(root / "cio.sqlite3"), _screen_config(args), settings.data_mode,
+                              utc_now(), out_dir, asset_pages=args.asset_pages)
+    index = (out_dir / "index.html").resolve()
+    print(f"Dashboard written: {len(written)} page(s) in {out_dir}")
+    print(f"Open this file in your browser: {index}")
+    print(f"Or run: xdg-open '{index}'")
+    if args.open:
+        webbrowser.open(index.as_uri())
+    return 0
+
+
 def _bounded(low: int, high: int):
     def parse(text: str) -> int:
         try:
@@ -237,6 +254,12 @@ def build_parser() -> argparse.ArgumentParser:
     screen.add_argument("--limit", type=_bounded(1, 1000), default=25, help="rows to show (default 25)")
     screen.add_argument("--outcome", choices=("all",) + OUTCOMES, default="all", help="show only one outcome")
 
+    dashboard = commands.add_parser("dashboard", help="write the dashboard (HTML pages you open in a browser)")
+    _add_screen_options(dashboard)
+    dashboard.add_argument("--asset-pages", type=_bounded(1, 1000), default=100,
+                           help="how many assets get their own page, largest first (default 100)")
+    dashboard.add_argument("--open", action="store_true", help="open the dashboard in your browser")
+
     report = commands.add_parser("report", help="write a research report for one asset")
     report.add_argument("asset_id", help="the asset ID shown by `cio top`, for example mock-coin-001")
     _add_screen_options(report)
@@ -270,6 +293,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_screen_command(settings, args)
         if args.command == "report":
             return run_report_command(settings, args)
+        if args.command == "dashboard":
+            return run_dashboard_command(settings, args)
         if args.command == "top":
             print(format_top(Database(data_root(settings) / "cio.sqlite3"), settings.data_mode, args.n, utc_now()))
             return 0

@@ -76,6 +76,15 @@ class ScreenResult:
         return [c for c in self.criteria if c.status == status]
 
 
+def explain(result: ScreenResult) -> str:
+    """One line saying why an asset got its outcome."""
+    if result.outcome == REJECT:
+        return "; ".join(f"{c.label}: {c.reason}" for c in result.criteria if c.status == FAIL)
+    unchecked_keys = {key for key, _, _ in UNCHECKED}
+    extra = [c for c in result.criteria if c.status == UNKNOWN and c.key not in unchecked_keys]
+    return "; ".join(f"{c.label}: {c.reason}" for c in extra) or "all checks we can make passed"
+
+
 def decide(criteria: list[CriterionResult]) -> str:
     if any(c.status == FAIL for c in criteria):
         return REJECT

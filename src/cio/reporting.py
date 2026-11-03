@@ -118,7 +118,7 @@ def format_top(db: Database, mode: str, count: int, now: datetime) -> str:
 
 def format_screen(results, config, mode: str, now: datetime, *, limit: int = 25, outcome: str | None = None) -> str:
     """The screener's table. ``results`` come from ``cio.screener.screen_assets``."""
-    from cio.screener import ELIGIBLE, FAIL, FURTHER, REJECT, UNCHECKED, UNKNOWN
+    from cio.screener import ELIGIBLE, FURTHER, REJECT, UNCHECKED, explain
 
     lines = [banner(mode), ""]
     if not results:
@@ -142,13 +142,8 @@ def format_screen(results, config, mode: str, now: datetime, *, limit: int = 25,
     shown = [r for r in results if outcome in (None, "all") or r.outcome == outcome]
     lines.append(f"{'Rank':>4}  {'Asset ID':<26}{'Outcome':<10}Why")
     short = {REJECT: "reject", FURTHER: "research", ELIGIBLE: "eligible"}
-    unchecked_keys = {key for key, _, _ in UNCHECKED}
     for result in shown[:limit]:
-        if result.outcome == REJECT:
-            why = "; ".join(f"{c.label}: {c.reason}" for c in result.criteria if c.status == FAIL)
-        else:
-            extra = [c for c in result.criteria if c.status == UNKNOWN and c.key not in unchecked_keys]
-            why = "; ".join(f"{c.label}: {c.reason}" for c in extra) or "all checks we can make passed"
+        why = explain(result)
         rank = result.market_cap_rank if result.market_cap_rank is not None else "-"
         lines.append(f"{rank:>4}  {result.asset_id[:25]:<26}{short[result.outcome]:<10}{why[:90]}")
     if len(shown) > limit:
