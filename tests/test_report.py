@@ -41,7 +41,7 @@ class ReportOnMockData(IsolatedTestCase):
 
     def test_sections_without_data_say_so_instead_of_inventing_content(self):
         text = self.report()
-        self.assertGreaterEqual(text.count("Not available yet"), 8)
+        self.assertGreaterEqual(text.count("Not available yet"), 7)
         self.assertIn("NOT evidence of safety", text)
         self.assertIn("No forecasts are made", text)
         self.assertIn("No score is given", text)
@@ -153,3 +153,33 @@ class ReportCalculations(IsolatedTestCase):
         self.assertIn("Data provided by CoinGecko", text)
         self.assertNotIn("MOCK DATA", text)
         self.assertIn("Provider: coingecko", text)
+
+
+class ReportTechnicalSection(IsolatedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.db = Database(self.tmp_path / "data" / "live" / "cio.sqlite3")
+
+    def report(self, **config):
+        return build_asset_report(self.db, "alpha", ScreenConfig(**config), "live", NOW)
+
+    def test_indicator_readings_match_hand_calculations(self):
+        seed(self.db, [100.0 + i for i in range(60)])  # 100 .. 159
+        text = self.report(min_history_days=1)
+        self.assertIn("## 4. Technical analysis", text)
+        self.assertIn("latest unbroken stretch of 60 daily points", text)
+        self.assertIn("20-day average $149.50: the price is 6.4% above it", text)
+        self.assertIn("RSI (14 days): 100.0", text)
+        self.assertIn("Not available with this data: average true range", text)
+        self.assertNotIn("_Not available yet. Needs: indicators", text)
+
+    def test_too_little_history_says_so(self):
+        seed(self.db, [100.0 + i for i in range(10)])
+        text = self.report(min_history_days=1)
+        self.assertIn("indicators need at least 20 unbroken daily points; this asset has 10", text)
+
+    def test_a_gap_shortens_the_window_and_the_report_says_so(self):
+        seed(self.db, [100.0 + i for i in range(60)])
+        with self.db.connect() as conn:
+            conn.execute("DELETE FROM daily_history WHERE date='2026-08-11'")  # day 10 of 60
+        self.assertIn("latest unbroken stretch of 49 daily points", self.report(min_history_days=1))

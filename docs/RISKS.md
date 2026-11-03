@@ -22,3 +22,4 @@ L = likelihood, I = impact (Low / Medium / High).
 | R16 | The live provider behaves differently from its documentation | Medium | Medium | Everything is validated and flagged; raw responses are kept; first run is a small test; report what you see |
 | R17 | A screen result or report is read as advice to buy | Medium | High | Wording says outcomes are not recommendations; "eligible" is unreachable until more checks exist; reports carry a not-advice line; no scores; "doing nothing is always valid" |
 | R18 | A static dashboard is opened long after it was made and looks current | Medium | Medium | Generation time is printed on every page, freshness is labelled as of that moment, and the footer says to regenerate |
+| R19 | Indicators are read as predictions or trading signals | Medium | High | Every place they appear says they describe the past, are not signals, and are untested; no buy or sell wording; section 14 gives no score |

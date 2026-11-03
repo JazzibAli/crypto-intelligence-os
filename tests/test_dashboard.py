@@ -46,7 +46,9 @@ def read(path):
     return Path(path).read_text(encoding="utf-8")
 
 
-class DashboardTests(IsolatedTestCase):
+class DashboardCase(IsolatedTestCase):
+    """Shared set-up: a temporary data folder and helpers to ingest sample data and build the pages."""
+
     def setUp(self):
         super().setUp()
         self.clock = Clock()
@@ -64,6 +66,9 @@ class DashboardTests(IsolatedTestCase):
         config = kwargs.pop("config", ScreenConfig())
         return build_dashboard(db or self.db, config, mode, now, self.out, **kwargs)
 
+
+
+class DashboardTests(DashboardCase):
     # ---- structure ----
     def test_writes_an_overview_and_a_page_for_each_of_the_largest_assets(self):
         self.ingest()
@@ -225,3 +230,35 @@ class DashboardTests(IsolatedTestCase):
             pass
         self.build()
         self.assertIn("No data yet", Page(read(self.out / "index.html")).text)
+
+
+class DashboardTechnical(DashboardCase):
+
+    def test_asset_chart_shows_the_moving_averages_with_a_legend(self):
+        self.ingest(days=250)
+        self.build(asset_pages=1)
+        text = read(self.out / "assets" / "mock-coin-001.html")
+        self.assertEqual(text.count("stroke-dasharray='6 3'"), 1)  # 50-day average
+        self.assertEqual(text.count("stroke-dasharray='2 3'"), 1)  # 200-day average
+        self.assertIn("Dashed line: 50-day average. Dotted line: 200-day average.", Page(text).text)
+
+    def test_short_history_draws_no_averages(self):
+        self.ingest(days=30)
+        self.build(asset_pages=1)
+        text = read(self.out / "assets" / "mock-coin-001.html")
+        self.assertNotIn("stroke-dasharray", text)
+        self.assertNotIn("Dashed line", Page(text).text)
+
+    def test_overview_shows_market_breadth_with_its_caution(self):
+        self.ingest(days=250)
+        self.build()
+        text = Page(read(self.out / "index.html")).text
+        self.assertIn("Market breadth", text)
+        self.assertRegex(text, r"Above their 50-day average \d+ of 12 \(\d+%\)")
+        self.assertRegex(text, r"Above their 200-day average \d+ of 12 \(\d+%\)")
+        self.assertIn("It describes the past and is not a prediction", text)
+
+    def test_breadth_without_history_says_not_enough_history(self):
+        self.ingest(skip_history=True)
+        self.build()
+        self.assertIn("n/a (not enough history)", Page(read(self.out / "index.html")).text)

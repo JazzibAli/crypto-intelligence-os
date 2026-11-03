@@ -30,6 +30,11 @@ Dates are UTC. "Verified" means the provider's own page was read on that date.
 | D-022 | 2026-11-03 | The pages contain no JavaScript and load nothing external; a Content-Security-Policy tag enforces this. All text is HTML-escaped | Provider-supplied text (names, symbols) is untrusted input and must never become code |
 | D-023 | 2026-11-03 | FRESH and STALE labels on the dashboard are measured at generation time, and the pages say so | A static page cannot know how old it is when you open it |
 | D-024 | 2026-11-03 | Asset pages reuse the report: the Markdown report is converted to HTML by a small converter that supports only what the report uses | One source of truth for the report text |
+| D-025 | 2026-11-03 | Indicators are calculated only on the latest unbroken stretch of consecutive days, and need at least 20 days | They must never bridge missing days or guess values |
+| D-026 | 2026-11-03 | No average true range (ATR) and no support or resistance levels | They need each day's high and low. The free data has one price per day. Showing a substitute would be a guess |
+| D-027 | 2026-11-03 | Indicators are descriptive only. The report and dashboard say they are not signals and that their usefulness is untested | Specification: technical analysis must not independently establish investment quality; usefulness is a Phase 7 question |
+| D-028 | 2026-11-03 | Standard definitions: Wilder-smoothed RSI(14), MACD(12, 26, 9) with EMAs started from a simple average, Bollinger(20, 2) with population standard deviation | Common conventions; other tools may start their averages differently and differ slightly |
+| D-029 | 2026-11-03 | Market breadth counts only assets with enough unbroken history for each average | Counting assets without enough data would hide the gap |
 
 ## Data provider: CoinGecko Demo plan
 

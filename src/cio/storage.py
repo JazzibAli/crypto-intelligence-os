@@ -344,3 +344,15 @@ class Database:
             (run_id, limit),
         ).fetchall()
         return [(r["severity"], r["code"], r["n"]) for r in rows]
+
+    def history_rows(self, conn, asset_id: str) -> list[tuple[date, float, float | None]]:
+        rows = conn.execute(
+            "SELECT date, price, volume FROM daily_history WHERE asset_id=? ORDER BY date", (asset_id,)
+        ).fetchall()
+        return [(date.fromisoformat(r["date"]), r["price"], r["volume"]) for r in rows]
+
+    def all_history_rows(self, conn) -> dict[str, list[tuple[date, float, float | None]]]:
+        grouped: dict[str, list] = {}
+        for r in conn.execute("SELECT asset_id, date, price, volume FROM daily_history ORDER BY asset_id, date"):
+            grouped.setdefault(r["asset_id"], []).append((date.fromisoformat(r["date"]), r["price"], r["volume"]))
+        return grouped

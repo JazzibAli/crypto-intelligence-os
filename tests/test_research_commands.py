@@ -117,3 +117,23 @@ class DashboardCommand(IsolatedTestCase):
         for args in (("dashboard", "--asset-pages", "0"), ("dashboard", "--min-volume", "lots")):
             with self.subTest(args=args):
                 self.assertEqual(run_main(*args)[0], 2)
+
+
+class IndicatorsCommand(IsolatedTestCase):
+    def test_indicators_are_printed_with_the_mock_banner(self):
+        run_main("ingest", "--top", "3", "--days", "250")
+        code, out, _ = run_main("indicators", "mock-coin-001")
+        self.assertEqual(code, 0)
+        self.assertIn("MOCK DATA", out)
+        self.assertIn("Technical indicators for mock-coin-001", out)
+        self.assertIn("200-day average", out)
+        self.assertIn("RSI (14 days)", out)
+        self.assertIn("They are not signals", out)
+
+    def test_errors_are_clear(self):
+        code, _, err = run_main("indicators", "mock-coin-001")
+        self.assertEqual((code, "no data yet" in err), (1, True))
+        run_main("ingest", "--top", "3", "--days", "30")
+        code, _, err = run_main("indicators", "bitcoin")
+        self.assertEqual(code, 1)
+        self.assertIn("no daily history for 'bitcoin'", err)

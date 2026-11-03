@@ -21,7 +21,12 @@ def _runs(series: Series) -> list[Series]:
     return runs
 
 
-def price_chart_svg(series: Series, *, width: int = 720, height: int = 260, label: str = "Daily price") -> str:
+OVERLAY_COLOURS = ("var(--warn)", "var(--ok)")
+
+
+def price_chart_svg(series: Series, *, width: int = 720, height: int = 260, label: str = "Daily price",
+                    overlays: list[tuple[str, Series, str]] | None = None) -> str:
+    """A line chart of daily prices. ``overlays`` are extra lines (label, points, dash pattern)."""
     if len(series) < 2:
         return "<p class='muted'>No chart: fewer than two daily points are stored for this asset.</p>"
 
@@ -49,6 +54,14 @@ def price_chart_svg(series: Series, *, width: int = 720, height: int = 260, labe
             points = " ".join(f"{x(day):.1f},{y(value):.1f}" for day, value in run)
             shapes.append(f"<polyline points='{points}' fill='none' stroke='currentColor' stroke-width='1.6' "
                           "stroke-linejoin='round'/>")
+
+    for index, (_, points, dash) in enumerate(overlays or []):
+        for run in _runs(points):
+            if len(run) >= 2:
+                coordinates = " ".join(f"{x(day):.1f},{y(value):.1f}" for day, value in run)
+                shapes.append(f"<polyline points='{coordinates}' fill='none' "
+                              f"stroke='{OVERLAY_COLOURS[index % len(OVERLAY_COLOURS)]}' stroke-width='1.4' "
+                              f"stroke-dasharray='{dash}'/>")
 
     description = (f"{label}, {first} to {last}. Lowest {fmt_price(min(p for _, p in series))}, "
                    f"highest {fmt_price(max(p for _, p in series))}. Linear scale.")

@@ -16,7 +16,7 @@ Crypto Intelligence OS (CIO): a local research, risk and paper-trading toolkit. 
 
 ## Current phase
 
-Phase 3b (dashboard) on top of Phase 3a (screener and reports) and Phase 2 (data pipeline). Next: your live run and a look at the dashboard in your browser, then Phase 4 (research modules). See `ROADMAP.md`.
+Phase 4a (technical indicators) on top of the dashboard (3b), screener and reports (3a) and data pipeline (2). Next: your live run and a look at the dashboard in your browser, then Phase 4b (tokenomics). See `ROADMAP.md`.
 
 ## Phase 1 (foundation)
 
@@ -52,7 +52,15 @@ Implemented and tested. **Verified:** you reported that `cio check` passes on yo
 | Dashboard pages (`dashboard.py`) | Yes | Yes: 17 tests (self-contained pages, working links, hostile text, freshness, banners, empty states) | Not yet |
 | Command `cio dashboard` | Yes | Yes: 5 command tests | Not yet |
 
-**Test evidence:** 240 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-03 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
+## Phase 4a (technical indicators)
+
+| Item | Implemented | Tested | Verified on your machine |
+|---|---|---|---|
+| Indicator maths (`indicators.py`) | Yes | Yes: 20 tests, each expected number worked out by hand (moving averages, RSI, MACD, bands, crossings, volatility) | Not yet |
+| Technical analysis and breadth (`technical.py`) | Yes | Yes: 13 tests (hand-checked values, gaps cut the window, crossings, missing volume, breadth counts) | Not yet |
+| Report section 4, chart averages, dashboard breadth, `cio indicators` | Yes | Yes: tests in the report, chart, dashboard and command test files. The chart with averages was rendered once and looked at | Not yet |
+
+**Test evidence:** 284 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-03 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
 
 ## Known limitations
 
@@ -61,10 +69,12 @@ Implemented and tested. **Verified:** you reported that `cio check` passes on yo
 - The screener has only four checks it can make. Three more (verified contract, holder concentration, exchange listings) have no data source, so **no asset can be "eligible"**. This is intended.
 - On real data, many assets may show data warnings or missing values that mock data never has. The screener and report handle these cases (they are tested with damaged data), but real-data behaviour is unseen.
 - **The dashboard has not been seen in a real browser.** It was rendered once with an old, limited renderer (which cannot show the card grid or dark mode), and its structure is tested. Real browsers should show it correctly, but report anything that looks wrong.
+- The indicators were only ever calculated on mock data (random walks), so their values mean nothing. On real data they follow the same tested maths, but real data is unseen.
+- Average true range and support or resistance levels are not available (no daily highs and lows in the free data).
 - The dashboard is static: no sorting or filtering in the browser, and freshness labels are measured at the time the pages are made.
 - The report's history statistics use at most one year of data and today's top assets (survivorship bias).
 - CoinGecko's attribution wording and format are not yet verified.
-- `pytest` itself was not run (not available in the sandbox). It should collect the same 240 tests.
+- `pytest` itself was not run (not available in the sandbox). It should collect the same 284 tests.
 - Only tested on Python 3.12. The project asks for 3.10 or newer.
 
 ## Known bugs
@@ -99,4 +109,4 @@ See `DECISIONS.md`.
 
 ## Next development step
 
-Phase 4, one research module at a time, starting with technical indicators (they need no new data), once real data has been seen working.
+Phase 4b: tokenomics (supply, dilution indicators, and a manual token-unlock calendar), once real data has been seen working.

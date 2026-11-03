@@ -17,7 +17,7 @@ import html
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cio import __version__
+from cio import __version__, technical
 from cio.charts import price_chart_svg
 from cio.core.timeutil import parse_iso, to_iso
 from cio.formatting import age, banner, money, percent, price
@@ -146,6 +146,20 @@ def _freshness(run, snapshots, history, now: datetime) -> str:
     return "<div class='cards'>" + "".join(cards) + "</div>"
 
 
+def _breadth(b: dict) -> str:
+    def share(count: int, total: int) -> str:
+        return f"{count} of {total} ({count / total:.0%})" if total else "n/a (not enough history)"
+
+    return (
+        "<div class='cards'>"
+        + _card("Above their 50-day average", esc(share(b["above_sma50"], b["with_sma50"])))
+        + _card("Above their 200-day average", esc(share(b["above_sma200"], b["with_sma200"])))
+        + _card("RSI over 70 / under 30", esc(f"{b['overbought']} / {b['oversold']} of {b['with_rsi']}" if b["with_rsi"] else "n/a"))
+        + "</div><p class='small muted'>Breadth counts how many assets are above their averages. It describes the past and is not a "
+          "prediction. Only assets with enough unbroken daily history are counted (50 days for the 50-day average, 200 for the 200-day).</p>"
+    )
+
+
 def _index(db: Database, config: ScreenConfig, mode: str, now: datetime, asset_ids: set[str]) -> str:
     with db.connect() as conn:
         run = db.latest_run(conn)
@@ -187,6 +201,8 @@ def _index(db: Database, config: ScreenConfig, mode: str, now: datetime, asset_i
         + _card("24-hour volume of these assets", esc(money(sum(volumes))))
         + "</div>",
         "<p class='small muted'>These totals add up only the assets listed here. They are not the whole crypto market.</p>",
+        "<h2>Market breadth</h2>",
+        _breadth(technical.market_breadth(db)),
         "<h2>Largest assets</h2>",
     ]
     top_rows = []
@@ -243,7 +259,14 @@ def _index(db: Database, config: ScreenConfig, mode: str, now: datetime, asset_i
 def _asset_page(db: Database, asset_id: str, config: ScreenConfig, mode: str, now: datetime, outcome: str | None) -> str:
     with db.connect() as conn:
         row = db.latest_snapshot_for(conn, asset_id)
-        series = db.history_series(conn, asset_id)
+        rows = db.history_rows(conn, asset_id)
+    series = [(day, value) for day, value, _ in rows]
+    overlays = []
+    averages = technical.analyze(rows).overlays or {}
+    for days, dash, word in ((50, "6 3", "Dashed"), (200, "2 3", "Dotted")):
+        if averages.get(days):
+            overlays.append((f"{days}-day average", averages[days], dash, word))
+    legend = "".join(f" {word} line: {label}." for label, _, _, word in overlays)
     title = (row["name"] or asset_id) + (f" ({row['symbol'].upper()})" if row["symbol"] else "")
     report = build_asset_report(db, asset_id, config, mode, now)
     report_html = to_html(report[report.index("## 1."):])
@@ -262,8 +285,8 @@ def _asset_page(db: Database, asset_id: str, config: ScreenConfig, mode: str, no
         f"<div class='banner {esc(mode)}'>{esc(banner(mode))}</div>",
         facts,
         "<h2>Daily price</h2>",
-        price_chart_svg(series, label=f"{title} daily price"),
-        "<p class='small muted'>Each point is the price at 00:00 UTC. Days with no data are left as gaps, not joined. Linear scale.</p>",
+        price_chart_svg(series, label=f"{title} daily price", overlays=[(a, b, c) for a, b, c, _ in overlays]),
+        f"<p class='small muted'>Solid line: daily price (the price at 00:00 UTC).{esc(legend)} Days with no data are left as gaps, not joined. Linear scale.</p>",
         report_html,
         _footer(mode, now),
     ])

@@ -75,5 +75,24 @@ class Chart(unittest.TestCase):
         self.assertIn("<title>", svg)
 
 
+class Overlays(unittest.TestCase):
+    def test_overlays_are_extra_dashed_lines_inside_the_drawing(self):
+        prices = series([10, 12, 11, 13, 12, 14])
+        average = [(day, 11.0 + i * 0.4) for i, (day, _) in enumerate(prices)]
+        svg = price_chart_svg(prices, overlays=[("average", average, "6 3")])
+        self.assertEqual(len(points_of(svg)), 2)  # the price and one overlay
+        self.assertEqual(svg.count("stroke-dasharray='6 3'"), 1)
+        for line in points_of(svg):
+            for x, y in line:
+                self.assertTrue(72 <= x <= 720 - 14 and 14 <= y <= 260 - 30)
+
+    def test_overlays_with_gaps_are_split_and_empty_overlays_are_ignored(self):
+        prices = series([1, 2, 3, 4, 5, 6])
+        overlay = [(D0, 2.0), (D0 + timedelta(days=1), 2.5), (D0 + timedelta(days=4), 3.0), (D0 + timedelta(days=5), 3.5)]
+        svg = price_chart_svg(prices, overlays=[("a", overlay, "2 3"), ("b", [], "6 3")])
+        self.assertEqual(len(points_of(svg)), 3)  # price + two stretches of the first overlay
+        self.assertEqual(svg.count("stroke-dasharray='6 3'"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

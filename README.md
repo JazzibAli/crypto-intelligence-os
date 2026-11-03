@@ -4,7 +4,7 @@ A step-by-step toolkit for **researching** cryptocurrencies, understanding risk,
 
 > **It never trades real money.** Live trading is switched off inside the code, and no setting can switch it on.
 
-**Status:** Phase 3b (dashboard), on top of Phase 3a (screener and reports) and Phase 2 (data pipeline). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
+**Status:** Phase 4a (technical indicators), on top of the dashboard (3b), screener and reports (3a) and data pipeline (2). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
 
 ## What you need
 
@@ -59,7 +59,7 @@ python -m unittest discover -s tests
 cio check
 ```
 
-Expected: the tests finish with `Ran 240 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
+Expected: the tests finish with `Ran 284 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
 
 **6. Save your work with Git.** A commit is a saved snapshot you can return to.
 
@@ -142,6 +142,7 @@ The free plan allows 10,000 calls a month. Each run uses 1 call for the market l
 | `cio screen` | Check every asset against simple, configurable rules |
 | `cio screen --outcome reject` | Show only rejected assets (also `further_research_required`) |
 | `cio report ASSET_ID` | A 20-section research report for one asset |
+| `cio indicators ASSET_ID` | Moving averages, RSI, MACD, Bollinger bands and more for one asset |
 | `cio dashboard` | Write the dashboard pages (open `index.html` in a browser) |
 | `cio dashboard --open --asset-pages 20` | Same, open the browser, only 20 asset pages |
 
@@ -201,6 +202,21 @@ Things to know:
 - They are not interactive: you cannot sort or filter in the browser yet. Use `cio screen` options for that.
 - The dashboard folder is rebuilt each time. Do not keep your own files in it.
 
+## Phase 4a: technical indicators
+
+```bash
+cio indicators mock-coin-001
+```
+
+This prints moving averages (20, 50 and 200 days), whether the 50-day average is above or below the 200-day one and when they last crossed, RSI, MACD, Bollinger bands, 30-day volatility, where the price sits in its 90-day and full range, and today's volume compared with its 30-day average. The same readings appear in **section 4 of every report**. On the dashboard, asset charts also draw the 50-day (dashed) and 200-day (dotted) averages, and the overview has a **market breadth** block: how many assets are above their averages.
+
+Read these carefully:
+
+- They **describe the past**. They are not signals, and nothing here shows that they work. Testing whether any indicator is useful is planned for Phase 7. Technical analysis alone cannot show that an asset is a good investment.
+- Indicators are calculated only on the **latest unbroken stretch** of daily data. If a day is missing, they start again after the gap instead of guessing. The report says how many days were used.
+- With the free data (one year, one price per day) **average true range and support or resistance levels cannot be calculated**: they need each day's high and low.
+- RSI above 70 or below 30 are conventions, not tested rules. Other programs may show slightly different values because they start their averages in slightly different ways.
+
 ## Each time you come back
 
 ```bash
@@ -246,6 +262,8 @@ crypto-intelligence-os/
     markdown_lite.py     turns the report's Markdown into safe HTML
     report.py            the 20-section asset research report
     analytics.py         price-history calculations (returns, largest fall, volatility)
+    indicators.py        indicator maths (moving averages, RSI, MACD, bands), each checkable by hand
+    technical.py         applies the indicators to one asset; market breadth
     formatting.py        money, price, percent and age as readable text
     records.py           the data shapes shared by all parts
     providers/
@@ -278,6 +296,11 @@ crypto-intelligence-os/
 - **Screener**: a set of simple pass/fail checks. It narrows the list; it does not pick winners.
 - **Not evaluated**: a check we could not make. Unknown is not the same as fine.
 - **Volatility**: how much the price jumps around from day to day.
+- **Moving average**: the average price over the last N days. It smooths out day-to-day noise.
+- **RSI**: a number from 0 to 100 that compares recent gains with recent losses.
+- **MACD**: the gap between a fast and a slow moving average, and a smoothed version of that gap.
+- **Bollinger bands**: a band around the 20-day average, two standard deviations wide.
+- **Breadth**: how many assets, out of all, are doing something (for example, trading above their 50-day average).
 - **Drawdown**: how far the price fell from an earlier high.
 - **Paper trading**: practice trades with pretend money. Never real.
 - **UTC**: one universal time zone used everywhere, so timestamps never get confusing.
@@ -311,4 +334,4 @@ crypto-intelligence-os/
 
 ## Next
 
-Phase 4 adds research modules one at a time. Read `docs/ROADMAP.md`.
+Phase 4b adds tokenomics. Read `docs/ROADMAP.md`.

@@ -7,6 +7,7 @@ Usage:
     cio top                   show the newest market snapshot
     cio screen                check every asset against simple, configurable rules
     cio report ASSET_ID       write a research report for one asset
+    cio indicators ASSET_ID   moving averages, RSI, MACD and more for one asset
     cio dashboard             write HTML pages you open in a browser
 
 ``python -m cio <command>`` works the same way.
@@ -33,6 +34,7 @@ from cio.providers.base import PER_PAGE_MAX, Provider
 from cio.providers.coingecko import CoinGeckoProvider
 from cio.providers.mock import MockProvider
 from cio.formatting import banner
+from cio import technical
 from cio.report import build_asset_report
 from cio.reporting import MONTHLY_CALL_LIMIT, format_report, format_screen, format_status, format_top
 from cio.screener import OUTCOMES, ScreenConfig, screen_assets
@@ -194,6 +196,22 @@ def run_report_command(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def run_indicators_command(settings: Settings, args: argparse.Namespace) -> int:
+    db = Database(data_root(settings) / "cio.sqlite3")
+    if not db.path.exists():
+        raise DataNotFoundError("no data yet. Run: cio ingest")
+    with db.connect() as conn:
+        rows = db.history_rows(conn, args.asset_id)
+    if not rows:
+        raise DataNotFoundError(f"no daily history for '{args.asset_id}'. Check the spelling (see `cio top`) or run `cio ingest`.")
+    print(banner(settings.data_mode))
+    print()
+    print(f"Technical indicators for {args.asset_id}")
+    print()
+    print("\n".join(technical.describe(technical.analyze(rows))))
+    return 0
+
+
 def run_dashboard_command(settings: Settings, args: argparse.Namespace) -> int:
     root = data_root(settings)
     out_dir = root / "dashboard"
@@ -254,6 +272,9 @@ def build_parser() -> argparse.ArgumentParser:
     screen.add_argument("--limit", type=_bounded(1, 1000), default=25, help="rows to show (default 25)")
     screen.add_argument("--outcome", choices=("all",) + OUTCOMES, default="all", help="show only one outcome")
 
+    indicators = commands.add_parser("indicators", help="technical indicators for one asset")
+    indicators.add_argument("asset_id", help="the asset ID shown by `cio top`")
+
     dashboard = commands.add_parser("dashboard", help="write the dashboard (HTML pages you open in a browser)")
     _add_screen_options(dashboard)
     dashboard.add_argument("--asset-pages", type=_bounded(1, 1000), default=100,
@@ -293,6 +314,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_screen_command(settings, args)
         if args.command == "report":
             return run_report_command(settings, args)
+        if args.command == "indicators":
+            return run_indicators_command(settings, args)
         if args.command == "dashboard":
             return run_dashboard_command(settings, args)
         if args.command == "top":

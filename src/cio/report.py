@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from cio import __version__, analytics
+from cio import __version__, analytics, technical
 from cio.core.exceptions import DataNotFoundError
 from cio.core.timeutil import parse_iso, to_iso
 from cio.formatting import age, banner, money, percent, price
@@ -41,10 +41,11 @@ def build_asset_report(db: Database, asset_id: str, config: ScreenConfig, mode: 
             raise DataNotFoundError(
                 f"no data for '{asset_id}'. Check the spelling (see `cio top`) or run `cio ingest`."
             )
-        series = db.history_series(conn, asset_id)
+        rows = db.history_rows(conn, asset_id)
         issues = db.issue_summary(conn, asset_id)
         history_files = db.history_raw_files(conn, asset_id)
 
+    series = [(day, value) for day, value, _ in rows]
     history = ({"days": len(series), "first": series[0][0], "last": series[-1][0]} if series else None)
     criteria = evaluate(row, history, config)
     outcome = decide(criteria)
@@ -84,7 +85,7 @@ def build_asset_report(db: Database, asset_id: str, config: ScreenConfig, mode: 
     market.append("- All values are provider-reported and were not independently verified.")
     sections.append(("3. Market analysis", market))
 
-    sections.append(("4. Technical analysis", _missing("indicators such as moving averages and RSI (Phase 4)")))
+    sections.append(("4. Technical analysis", technical.describe(technical.analyze(rows))))
     sections.append(("5. On-chain intelligence", _missing("blockchain data (Phase 4)")))
 
     # 6. Tokenomics
