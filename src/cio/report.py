@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from cio import __version__, analytics, technical
+from cio import __version__, analytics, technical, tokenomics
 from cio.core.exceptions import DataNotFoundError
 from cio.core.timeutil import parse_iso, to_iso
 from cio.formatting import age, banner, money, percent, price
@@ -42,6 +42,8 @@ def build_asset_report(db: Database, asset_id: str, config: ScreenConfig, mode: 
                 f"no data for '{asset_id}'. Check the spelling (see `cio top`) or run `cio ingest`."
             )
         rows = db.history_rows(conn, asset_id)
+        caps = db.history_market_caps(conn, asset_id)
+        unlocks = db.list_unlocks(conn, asset_id)
         issues = db.issue_summary(conn, asset_id)
         history_files = db.history_raw_files(conn, asset_id)
 
@@ -88,24 +90,8 @@ def build_asset_report(db: Database, asset_id: str, config: ScreenConfig, mode: 
     sections.append(("4. Technical analysis", technical.describe(technical.analyze(rows))))
     sections.append(("5. On-chain intelligence", _missing("blockchain data (Phase 4)")))
 
-    # 6. Tokenomics
-    tokenomics = [
-        f"- Circulating supply: {_supply(row['circulating_supply'])}",
-        f"- Total supply: {_supply(row['total_supply'])}",
-        f"- Maximum supply: {_supply(row['max_supply'])}",
-        f"- Fully diluted valuation (FDV): {money(row['fully_diluted_valuation'])}",
-    ]
-    circulating, total, maximum = row["circulating_supply"], row["total_supply"], row["max_supply"]
-    if circulating and total:
-        tokenomics.append(f"- Circulating / total supply: {percent(circulating / total, signed=False)}")
-    if circulating and maximum:
-        tokenomics.append(f"- Circulating / maximum supply: {percent(circulating / maximum, signed=False)}")
-    if row["fully_diluted_valuation"] and row["market_cap"]:
-        ratio = row["fully_diluted_valuation"] / row["market_cap"]
-        tokenomics.append(f"- FDV is {ratio:.2f}x the market cap. A ratio above 1 means some tokens are not "
-                          "circulating yet, which can mean future dilution. It is an indicator, not proof.")
-    tokenomics.append("- Unlock schedules, vesting and insider allocations: not available (needs token-unlock data, Phase 4).")
-    sections.append(("6. Tokenomics", tokenomics))
+    sections.append(("6. Tokenomics (provider-reported figures, derived supply growth, unlocks you entered)",
+                     tokenomics.describe(row, caps, unlocks, now.date())))
 
     sections.append(("7. Macroeconomic environment", _missing("macroeconomic data (Phase 4)")))
     sections.append(("8. News and sentiment", _missing("verified news sources (Phase 4)")))

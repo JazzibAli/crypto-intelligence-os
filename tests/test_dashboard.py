@@ -262,3 +262,39 @@ class DashboardTechnical(DashboardCase):
         self.ingest(skip_history=True)
         self.build()
         self.assertIn("n/a (not enough history)", Page(read(self.out / "index.html")).text)
+
+
+class DashboardUnlocks(DashboardCase):
+    def add(self, days_ahead, tokens=1_000_000.0, source="https://example.test/schedule", note=None):
+        with self.db.connect() as conn:
+            self.db.add_unlock(conn, "mock-coin-001", START.date() + timedelta(days=days_ahead), tokens, source, note, START)
+
+    def text(self):
+        return Page(read(self.out / "index.html")).text
+
+    def test_no_entries_says_that_is_not_evidence(self):
+        self.ingest()
+        self.build()
+        self.assertIn("not evidence that none exist", self.text())
+
+    def test_unlocks_in_the_next_90_days_are_listed_with_status(self):
+        self.ingest()
+        self.add(30)
+        self.add(200, tokens=7_777_777.0)  # too far ahead for this table
+        self.build()
+        text = self.text()
+        self.assertIn("Token unlocks you entered (next 90 days)", text)
+        self.assertIn("1,000,000", text)
+        self.assertNotIn("7,777,777", text)
+        self.assertIn("unverified", text)
+        self.assertIn("https://example.test/schedule", text)
+        self.assertIn("not necessarily sold", text)
+
+    def test_entered_text_can_never_become_html(self):
+        self.ingest()
+        self.add(10, source="https://example.test/<script>alert(1)</script>", note="<img src=x onerror=alert(2)>")
+        self.build()
+        html = read(self.out / "index.html")
+        self.assertNotIn("<script", html)
+        self.assertNotIn("<img", html)
+        self.assertIn("&lt;img src=x onerror=alert(2)&gt;", html)

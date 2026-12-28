@@ -35,6 +35,11 @@ Dates are UTC. "Verified" means the provider's own page was read on that date.
 | D-027 | 2026-11-03 | Indicators are descriptive only. The report and dashboard say they are not signals and that their usefulness is untested | Specification: technical analysis must not independently establish investment quality; usefulness is a Phase 7 question |
 | D-028 | 2026-11-03 | Standard definitions: Wilder-smoothed RSI(14), MACD(12, 26, 9) with EMAs started from a simple average, Bollinger(20, 2) with population standard deviation | Common conventions; other tools may start their averages differently and differ slightly |
 | D-029 | 2026-11-03 | Market breadth counts only assets with enough unbroken history for each average | Counting assets without enough data would hide the gap |
+| D-030 | 2026-11-03 | Token unlocks are typed in by you. Each needs a source address (recorded, never opened) and is always shown as "user-entered, unverified" | No free, reliable automatic unlock source has been verified. An unsourced number would be a guess |
+| D-031 | 2026-11-03 | Absence of unlock entries is never presented as absence of unlocks | Nobody typing something in is not evidence |
+| D-032 | 2026-11-03 | Supply growth is implied (market cap divided by price per day) and labelled as implied | The free plan has no historical supply (Enterprise-only). The workaround inherits the provider's method, so it is an indicator, not a fact |
+| D-033 | 2026-11-03 | Database schema version 2 adds the `token_unlocks` table. Opening an older database upgrades it automatically and keeps its data | A simple, tested migration step; version 1 databases keep working |
+| D-034 | 2026-11-03 | The report gives no vesting, allocation or treasury figures; it lists them as not available | They need project documents or on-chain data |
 
 ## Data provider: CoinGecko Demo plan
 

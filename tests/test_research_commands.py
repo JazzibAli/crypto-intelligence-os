@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -137,3 +138,74 @@ class IndicatorsCommand(IsolatedTestCase):
         code, _, err = run_main("indicators", "bitcoin")
         self.assertEqual(code, 1)
         self.assertIn("no daily history for 'bitcoin'", err)
+
+
+def days_from_now(days):
+    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+
+
+class TokenomicsCommands(IsolatedTestCase):
+    def setUp(self):
+        super().setUp()
+        run_main("ingest", "--top", "3", "--days", "60")
+
+    def add(self, *extra, asset="mock-coin-001", when=None, amount="5M", source="https://example.org/schedule"):
+        return run_main("unlock", "add", asset, "--date", when or days_from_now(40), "--amount", amount,
+                        "--source", source, *extra)
+
+    def test_add_list_and_remove(self):
+        code, out, _ = self.add("--note", "team tokens")
+        self.assertEqual(code, 0)
+        self.assertIn("Saved unlock #1", out)
+        self.assertIn("unverified", out)
+        _, out, _ = run_main("unlock", "list")
+        self.assertIn("5,000,000", out)
+        self.assertIn("https://example.org/schedule", out)
+        self.assertIn("team tokens", out)
+        self.assertEqual(run_main("unlock", "remove", "1")[0], 0)
+        self.assertIn("No unlocks entered yet", run_main("unlock", "list")[1])
+
+    def test_tokenomics_shows_the_entered_unlock_and_the_cautions(self):
+        self.add()
+        code, out, _ = run_main("tokenomics", "mock-coin-001")
+        self.assertEqual(code, 0)
+        self.assertIn("MOCK DATA", out)
+        self.assertIn("5,000,000 tokens", out)
+        self.assertIn("user-entered, unverified", out)
+        self.assertIn("implied from the stored history", out)
+        self.assertIn("Not available: team and insider allocations", out)
+
+    def test_bad_input_is_refused_with_a_clear_message(self):
+        code, _, err = self.add(source="my notes")
+        self.assertEqual(code, 1)
+        self.assertIn("source is required", err)
+        code, _, err = self.add(asset="bitcoin")
+        self.assertEqual((code, "no data for 'bitcoin'" in err), (1, True))
+        self.assertIn("No unlocks entered yet", run_main("unlock", "list")[1])  # nothing was saved
+
+    def test_bad_arguments_are_rejected_by_the_parser(self):
+        for args in (("unlock", "add", "mock-coin-001", "--date", "soon", "--amount", "5M", "--source", "https://x.test"),
+                     ("unlock", "add", "mock-coin-001", "--date", "2027-01-01", "--amount", "-5", "--source", "https://x.test"),
+                     ("unlock", "add", "mock-coin-001", "--date", "2027-01-01", "--amount", "5M"),
+                     ("unlock", "remove", "zero"), ("unlock",)):
+            with self.subTest(args=args):
+                self.assertEqual(run_main(*args)[0], 2)
+
+    def test_removing_something_that_does_not_exist_is_an_error(self):
+        code, _, err = run_main("unlock", "remove", "99")
+        self.assertEqual((code, "no unlock #99" in err), (1, True))
+
+    def test_tokenomics_for_an_unknown_asset_is_an_error(self):
+        code, _, err = run_main("tokenomics", "bitcoin")
+        self.assertEqual((code, "no data for 'bitcoin'" in err), (1, True))
+
+
+class UnlocksBeforeData(IsolatedTestCase):
+    def test_everything_explains_that_data_is_needed_first(self):
+        self.assertEqual(run_main("unlock", "list")[0], 0)
+        self.assertIn("No data yet", run_main("unlock", "list")[1])
+        for args in (("tokenomics", "mock-coin-001"),
+                     ("unlock", "add", "mock-coin-001", "--date", "2027-01-01", "--amount", "5M", "--source", "https://x.test")):
+            with self.subTest(args=args):
+                code, _, err = run_main(*args)
+                self.assertEqual((code, "no data yet" in err), (1, True))

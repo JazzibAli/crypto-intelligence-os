@@ -24,7 +24,7 @@ from cio.core.exceptions import CIOError
 from cio.core.timeutil import to_iso
 from cio.records import DailyPoint, Issue, MarketSnapshot, RawResponse
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 1: runs, snapshots, history, issues. 2: adds token_unlocks
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ingestion_runs (
@@ -99,6 +99,18 @@ CREATE TABLE IF NOT EXISTS data_issues (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_issues_run ON data_issues (run_id);
+
+CREATE TABLE IF NOT EXISTS token_unlocks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id TEXT NOT NULL,
+    unlock_date TEXT NOT NULL,
+    token_amount REAL NOT NULL CHECK (token_amount > 0),
+    source_url TEXT NOT NULL,
+    note TEXT,
+    entered_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'user-entered, unverified'
+);
+CREATE INDEX IF NOT EXISTS idx_unlocks_asset ON token_unlocks (asset_id, unlock_date);
 """
 
 
@@ -356,3 +368,34 @@ class Database:
         for r in conn.execute("SELECT asset_id, date, price, volume FROM daily_history ORDER BY asset_id, date"):
             grouped.setdefault(r["asset_id"], []).append((date.fromisoformat(r["date"]), r["price"], r["volume"]))
         return grouped
+
+    # ---- token-unlock calendar (typed in by the user) and supply history ------------
+
+    def asset_exists(self, conn, asset_id: str) -> bool:
+        return conn.execute("SELECT 1 FROM market_snapshots WHERE asset_id=? LIMIT 1", (asset_id,)).fetchone() is not None
+
+    def add_unlock(self, conn, asset_id: str, unlock_date: date, token_amount: float, source_url: str,
+                   note: str | None, entered_at: datetime) -> int:
+        cursor = conn.execute(
+            "INSERT INTO token_unlocks (asset_id, unlock_date, token_amount, source_url, note, entered_at) "
+            "VALUES (?,?,?,?,?,?)",
+            (asset_id, unlock_date.isoformat(), token_amount, source_url, note, to_iso(entered_at)),
+        )
+        conn.commit()
+        return int(cursor.lastrowid)
+
+    def list_unlocks(self, conn, asset_id: str | None = None) -> list:
+        if asset_id is None:
+            return conn.execute("SELECT * FROM token_unlocks ORDER BY unlock_date, id").fetchall()
+        return conn.execute("SELECT * FROM token_unlocks WHERE asset_id=? ORDER BY unlock_date, id", (asset_id,)).fetchall()
+
+    def remove_unlock(self, conn, unlock_id: int) -> bool:
+        cursor = conn.execute("DELETE FROM token_unlocks WHERE id=?", (unlock_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+
+    def history_market_caps(self, conn, asset_id: str) -> list[tuple[date, float, float | None]]:
+        rows = conn.execute(
+            "SELECT date, price, market_cap FROM daily_history WHERE asset_id=? ORDER BY date", (asset_id,)
+        ).fetchall()
+        return [(date.fromisoformat(r["date"]), r["price"], r["market_cap"]) for r in rows]

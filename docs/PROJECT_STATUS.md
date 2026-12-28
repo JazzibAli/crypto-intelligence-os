@@ -16,7 +16,7 @@ Crypto Intelligence OS (CIO): a local research, risk and paper-trading toolkit. 
 
 ## Current phase
 
-Phase 4a (technical indicators) on top of the dashboard (3b), screener and reports (3a) and data pipeline (2). Next: your live run and a look at the dashboard in your browser, then Phase 4b (tokenomics). See `ROADMAP.md`.
+Phase 4b (tokenomics) on top of technical indicators (4a), the dashboard (3b), screener and reports (3a) and the data pipeline (2). Next: your live run and a look at the dashboard, then Phase 4c (macroeconomic data). See `ROADMAP.md`.
 
 ## Phase 1 (foundation)
 
@@ -60,7 +60,15 @@ Implemented and tested. **Verified:** you reported that `cio check` passes on yo
 | Technical analysis and breadth (`technical.py`) | Yes | Yes: 13 tests (hand-checked values, gaps cut the window, crossings, missing volume, breadth counts) | Not yet |
 | Report section 4, chart averages, dashboard breadth, `cio indicators` | Yes | Yes: tests in the report, chart, dashboard and command test files. The chart with averages was rendered once and looked at | Not yet |
 
-**Test evidence:** 284 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-03 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
+## Phase 4b (tokenomics)
+
+| Item | Implemented | Tested | Verified on your machine |
+|---|---|---|---|
+| Tokenomics maths and wording (`tokenomics.py`) | Yes | Yes: 20 tests (implied supply, exact-day changes, unlock impact by hand, input checks, honest "not available" wording) | Not yet |
+| Unlock calendar and database version 2 (`storage.py`) | Yes | Yes: tests for adding, listing, removing, the positive-amount rule, and upgrading a simulated version 1 database without losing data | Not yet. **Your database will upgrade itself the first time you run a command** |
+| Commands `cio tokenomics`, `cio unlock add/list/remove`; report section 6; dashboard unlock table | Yes | Yes: tests in the command, report and dashboard files, including text that tries to inject HTML | Not yet |
+
+**Test evidence:** 320 tests, all passing, run with Python's built-in `unittest` runner on 2026-11-03 in Claude's sandbox (Python 3.12.3, Linux). Command: `python -m unittest discover -s tests`.
 
 ## Known limitations
 
@@ -69,12 +77,14 @@ Implemented and tested. **Verified:** you reported that `cio check` passes on yo
 - The screener has only four checks it can make. Three more (verified contract, holder concentration, exchange listings) have no data source, so **no asset can be "eligible"**. This is intended.
 - On real data, many assets may show data warnings or missing values that mock data never has. The screener and report handle these cases (they are tested with damaged data), but real-data behaviour is unseen.
 - **The dashboard has not been seen in a real browser.** It was rendered once with an old, limited renderer (which cannot show the card grid or dark mode), and its structure is tested. Real browsers should show it correctly, but report anything that looks wrong.
+- The database upgrade from version 1 to 2 was tested on a simulated old database and on a full overlay, not on your actual file. If anything looks wrong after updating, tell me before adding data. Back up first with `cp data/live/cio.sqlite3 data/live/cio.sqlite3.backup` (or the same under `data/mock`).
+- Mock supply never changes, so implied supply growth shows +0.0% on sample data. Real data will show real movement, and its meaning depends on the provider's method.
 - The indicators were only ever calculated on mock data (random walks), so their values mean nothing. On real data they follow the same tested maths, but real data is unseen.
 - Average true range and support or resistance levels are not available (no daily highs and lows in the free data).
 - The dashboard is static: no sorting or filtering in the browser, and freshness labels are measured at the time the pages are made.
 - The report's history statistics use at most one year of data and today's top assets (survivorship bias).
 - CoinGecko's attribution wording and format are not yet verified.
-- `pytest` itself was not run (not available in the sandbox). It should collect the same 284 tests.
+- `pytest` itself was not run (not available in the sandbox). It should collect the same 320 tests.
 - Only tested on Python 3.12. The project asks for 3.10 or newer.
 
 ## Known bugs
@@ -109,4 +119,4 @@ See `DECISIONS.md`.
 
 ## Next development step
 
-Phase 4b: tokenomics (supply, dilution indicators, and a manual token-unlock calendar), once real data has been seen working.
+Phase 4c: macroeconomic data from official free sources (FRED needs a free key), once real data has been seen working.

@@ -23,3 +23,5 @@ L = likelihood, I = impact (Low / Medium / High).
 | R17 | A screen result or report is read as advice to buy | Medium | High | Wording says outcomes are not recommendations; "eligible" is unreachable until more checks exist; reports carry a not-advice line; no scores; "doing nothing is always valid" |
 | R18 | A static dashboard is opened long after it was made and looks current | Medium | Medium | Generation time is printed on every page, freshness is labelled as of that moment, and the footer says to regenerate |
 | R19 | Indicators are read as predictions or trading signals | Medium | High | Every place they appear says they describe the past, are not signals, and are untested; no buy or sell wording; section 14 gives no score |
+| R20 | A typed-in unlock entry is wrong, or is read as verified | Medium | Medium | A source is required and shown; status is always user-entered, unverified; entries can be removed |
+| R21 | Implied supply growth misleads (provider method changes, rounding) | Medium | Medium | Labelled implied; windows need exact days; described as an indicator, not proof |

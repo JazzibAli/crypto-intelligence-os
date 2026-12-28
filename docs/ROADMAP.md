@@ -57,7 +57,8 @@ These are planning estimates for one beginner working alone, not promises. Effor
 ## Phase 4: Research modules (each one separate and tested)
 
 - **4a (delivered; waiting for your look): technical indicators.** `indicators.py` and `technical.py`: moving averages, RSI, MACD, Bollinger bands, volatility, ranges, volume ratio, crossings; section 4 of the report; moving-average lines and a market breadth block on the dashboard; `cio indicators`. Descriptive only: no signals. Average true range and support/resistance need daily highs and lows, which the free data lacks.
-- **4b (next): tokenomics.** Supply, FDV and dilution indicators from the provider data already stored, plus a manual token-unlock calendar you fill in (no free automatic source is assumed).
+- **4b (delivered; waiting for your look): tokenomics.** `tokenomics.py`: supply and dilution figures from stored provider data, supply growth implied from market cap and price, a manual token-unlock calendar (`cio unlock`, source required, always unverified), report section 6, dashboard unlock table, database version 2 with an automatic upgrade. No automatic unlock source is assumed.
+- **4c (next): macroeconomic data** (below).
 - **4c: macroeconomic data** from official free sources (FRED needs a free key).
 - **4d: on-chain data** for one network.
 - **4e: news** from official sources and RSS.

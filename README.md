@@ -4,7 +4,7 @@ A step-by-step toolkit for **researching** cryptocurrencies, understanding risk,
 
 > **It never trades real money.** Live trading is switched off inside the code, and no setting can switch it on.
 
-**Status:** Phase 4a (technical indicators), on top of the dashboard (3b), screener and reports (3a) and data pipeline (2). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
+**Status:** Phase 4b (tokenomics), on top of technical indicators (4a), the dashboard (3b), screener and reports (3a) and the data pipeline (2). `docs/PROJECT_STATUS.md` says exactly what is implemented, tested and verified.
 
 ## What you need
 
@@ -59,7 +59,7 @@ python -m unittest discover -s tests
 cio check
 ```
 
-Expected: the tests finish with `Ran 284 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
+Expected: the tests finish with `Ran 320 tests` and `OK`, and `cio check` ends with `All checks passed.` `pytest` was installed in step 3 and collects the same tests (run `pytest`). The author could only run the `unittest` version before handing this over, so if `pytest` ever disagrees with `unittest`, report it.
 
 **6. Save your work with Git.** A commit is a saved snapshot you can return to.
 
@@ -143,6 +143,9 @@ The free plan allows 10,000 calls a month. Each run uses 1 call for the market l
 | `cio screen --outcome reject` | Show only rejected assets (also `further_research_required`) |
 | `cio report ASSET_ID` | A 20-section research report for one asset |
 | `cio indicators ASSET_ID` | Moving averages, RSI, MACD, Bollinger bands and more for one asset |
+| `cio tokenomics ASSET_ID` | Supply, dilution, implied supply growth and the unlocks you entered |
+| `cio unlock add ASSET_ID --date D --amount N --source URL` | Record a token unlock you found (source required) |
+| `cio unlock list` / `cio unlock remove ID` | Show or delete unlock entries |
 | `cio dashboard` | Write the dashboard pages (open `index.html` in a browser) |
 | `cio dashboard --open --asset-pages 20` | Same, open the browser, only 20 asset pages |
 
@@ -217,6 +220,29 @@ Read these carefully:
 - With the free data (one year, one price per day) **average true range and support or resistance levels cannot be calculated**: they need each day's high and low.
 - RSI above 70 or below 30 are conventions, not tested rules. Other programs may show slightly different values because they start their averages in slightly different ways.
 
+## Phase 4b: tokenomics and the unlock calendar
+
+```bash
+cio tokenomics mock-coin-001
+cio unlock add mock-coin-001 --date 2026-12-31 --amount 5M --source https://example.com/page --note "team tokens"
+cio unlock list
+cio unlock remove 1
+```
+
+`cio tokenomics` shows, and **section 6 of every report** includes:
+
+- **Supply figures** (circulating, total, maximum, fully diluted valuation) exactly as the provider reports them, and ratios such as how much of the supply is not circulating yet and how many times larger the fully diluted valuation is than the market cap.
+- **Supply growth**, calculated from the stored history as market cap divided by price for each day. This is **implied, not reported**: the free plan has no historical supply. It is an indicator of new tokens entering circulation (or burns), not proof.
+- **Token unlocks you entered**: this tool has no automatic unlock source, so you type in what you find. Every entry needs a **source** (a web address, which is only recorded, never opened) and is always shown as **user-entered, unverified**. For each unlock the report shows its size compared with the circulating supply, its value at today's price, and how it compares with the market cap and with a day's trading volume.
+- A plain list of what is **not available**: team and insider allocations, vesting schedules, treasury holdings, staking emissions, burns and buybacks, governance rights, utility.
+
+Read these carefully:
+
+- **No unlock entries is not evidence that no unlocks exist.** It only means nobody has typed any in.
+- Unlocked tokens are not necessarily sold. The numbers show scale, not selling.
+- The dashboard overview lists the unlocks you entered for the next 90 days.
+- The first time you run any command after updating, the database upgrades itself from version 1 to version 2 (this adds the unlock table). Your data is kept.
+
 ## Each time you come back
 
 ```bash
@@ -264,6 +290,7 @@ crypto-intelligence-os/
     analytics.py         price-history calculations (returns, largest fall, volatility)
     indicators.py        indicator maths (moving averages, RSI, MACD, bands), each checkable by hand
     technical.py         applies the indicators to one asset; market breadth
+    tokenomics.py        supply, dilution, implied supply growth, unlock calendar maths
     formatting.py        money, price, percent and age as readable text
     records.py           the data shapes shared by all parts
     providers/
@@ -300,6 +327,10 @@ crypto-intelligence-os/
 - **RSI**: a number from 0 to 100 that compares recent gains with recent losses.
 - **MACD**: the gap between a fast and a slow moving average, and a smoothed version of that gap.
 - **Bollinger bands**: a band around the 20-day average, two standard deviations wide.
+- **Circulating, total and maximum supply**: tokens in circulation now, tokens that exist, and the most that will ever exist.
+- **Fully diluted valuation (FDV)**: the price times the maximum supply. What the market cap would be if every token circulated.
+- **Dilution**: more tokens entering circulation, which spreads the same value over more tokens.
+- **Token unlock / vesting**: a date when locked tokens (for example team or investor tokens) become free to move.
 - **Breadth**: how many assets, out of all, are doing something (for example, trading above their 50-day average).
 - **Drawdown**: how far the price fell from an earlier high.
 - **Paper trading**: practice trades with pretend money. Never real.
@@ -334,4 +365,4 @@ crypto-intelligence-os/
 
 ## Next
 
-Phase 4b adds tokenomics. Read `docs/ROADMAP.md`.
+Phase 4c adds macroeconomic data. Read `docs/ROADMAP.md`.

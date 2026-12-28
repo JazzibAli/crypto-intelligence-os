@@ -8,6 +8,8 @@ Usage:
     cio screen                check every asset against simple, configurable rules
     cio report ASSET_ID       write a research report for one asset
     cio indicators ASSET_ID   moving averages, RSI, MACD and more for one asset
+    cio tokenomics ASSET_ID   supply, dilution and the unlocks you entered
+    cio unlock add|list|remove  keep a calendar of token unlocks you found
     cio dashboard             write HTML pages you open in a browser
 
 ``python -m cio <command>`` works the same way.
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+from datetime import date as date_type
 import re
 import sys
 import webbrowser
@@ -24,7 +27,7 @@ from pathlib import Path
 
 from cio import __version__
 from cio.core.config import Settings, load_settings
-from cio.core.exceptions import CIOError, ConfigError, DataNotFoundError
+from cio.core.exceptions import CIOError, ConfigError, DataNotFoundError, InputError
 from cio.core.logging_setup import LOGGER_NAME, setup_logging
 from cio.core.safety import LIVE_TRADING_ENABLED, ZERO_INVESTMENT_MODE
 from cio.core.timeutil import utc_now
@@ -34,7 +37,7 @@ from cio.providers.base import PER_PAGE_MAX, Provider
 from cio.providers.coingecko import CoinGeckoProvider
 from cio.providers.mock import MockProvider
 from cio.formatting import banner
-from cio import technical
+from cio import technical, tokenomics
 from cio.report import build_asset_report
 from cio.reporting import MONTHLY_CALL_LIMIT, format_report, format_screen, format_status, format_top
 from cio.screener import OUTCOMES, ScreenConfig, screen_assets
@@ -212,6 +215,64 @@ def run_indicators_command(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _snapshot_for(db: Database, asset_id: str):
+    if not db.path.exists():
+        raise DataNotFoundError("no data yet. Run: cio ingest")
+    with db.connect() as conn:
+        row = db.latest_snapshot_for(conn, asset_id)
+    if row is None:
+        raise DataNotFoundError(f"no data for '{asset_id}'. Check the spelling (see `cio top`) or run `cio ingest`.")
+    return row
+
+
+def run_tokenomics_command(settings: Settings, args: argparse.Namespace) -> int:
+    db = Database(data_root(settings) / "cio.sqlite3")
+    row = _snapshot_for(db, args.asset_id)
+    with db.connect() as conn:
+        caps = db.history_market_caps(conn, args.asset_id)
+        unlocks = db.list_unlocks(conn, args.asset_id)
+    print(banner(settings.data_mode))
+    print()
+    print(f"Tokenomics for {args.asset_id}")
+    print()
+    print("\n".join(tokenomics.describe(row, caps, unlocks, utc_now().date())))
+    return 0
+
+
+def run_unlock_command(settings: Settings, args: argparse.Namespace) -> int:
+    db = Database(data_root(settings) / "cio.sqlite3")
+    now = utc_now()
+    if args.unlock_action == "add":
+        _snapshot_for(db, args.asset_id)  # the asset must exist in your data
+        when = tokenomics.check_unlock_input(args.date, args.amount, args.source, now.date())
+        note = args.note.strip() if args.note and args.note.strip() else None
+        with db.connect() as conn:
+            unlock_id = db.add_unlock(conn, args.asset_id, when, args.amount, args.source.strip(), note, now)
+        print(f"Saved unlock #{unlock_id}: {args.asset_id} on {when}, {args.amount:,.0f} tokens.")
+        print("It is recorded as user-entered and unverified. Remove it with: cio unlock remove " + str(unlock_id))
+        return 0
+    if args.unlock_action == "remove":
+        with db.connect() as conn:
+            removed = db.remove_unlock(conn, args.unlock_id)
+        if not removed:
+            raise DataNotFoundError(f"there is no unlock #{args.unlock_id}")
+        print(f"Removed unlock #{args.unlock_id}.")
+        return 0
+    if not db.path.exists():
+        print("No data yet. Run: cio ingest")
+        return 0
+    with db.connect() as conn:
+        unlocks = db.list_unlocks(conn, args.asset_id)
+    if not unlocks:
+        print("No unlocks entered yet. Add one with: cio unlock add ASSET_ID --date 2026-12-31 --amount 5M --source https://...")
+        return 0
+    print(f"{'ID':>3}  {'Date':<11}{'Asset':<26}{'Tokens':>16}  Status / source")
+    for u in unlocks:
+        print(f"{u['id']:>3}  {u['unlock_date']:<11}{u['asset_id'][:25]:<26}{u['token_amount']:>16,.0f}  {u['status']}: {u['source_url']}"
+              + (f" ({u['note']})" if u["note"] else ""))
+    return 0
+
+
 def run_dashboard_command(settings: Settings, args: argparse.Namespace) -> int:
     root = data_root(settings)
     out_dir = root / "dashboard"
@@ -224,6 +285,13 @@ def run_dashboard_command(settings: Settings, args: argparse.Namespace) -> int:
     if args.open:
         webbrowser.open(index.as_uri())
     return 0
+
+
+def _date(text: str):
+    try:
+        return date_type.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a date. Use the form 2026-12-31") from None
 
 
 def _bounded(low: int, high: int):
@@ -272,6 +340,22 @@ def build_parser() -> argparse.ArgumentParser:
     screen.add_argument("--limit", type=_bounded(1, 1000), default=25, help="rows to show (default 25)")
     screen.add_argument("--outcome", choices=("all",) + OUTCOMES, default="all", help="show only one outcome")
 
+    tokenomics_cmd = commands.add_parser("tokenomics", help="supply, dilution and unlocks for one asset")
+    tokenomics_cmd.add_argument("asset_id", help="the asset ID shown by `cio top`")
+
+    unlock = commands.add_parser("unlock", help="keep a calendar of token unlocks you found (add, list, remove)")
+    actions = unlock.add_subparsers(dest="unlock_action", metavar="action", required=True)
+    add = actions.add_parser("add", help="record an unlock you found")
+    add.add_argument("asset_id")
+    add.add_argument("--date", required=True, type=_date, help="unlock date, for example 2026-12-31")
+    add.add_argument("--amount", required=True, type=_amount, help="number of tokens, for example 5M")
+    add.add_argument("--source", required=True, help="the web address where you found it (required; it is not opened)")
+    add.add_argument("--note", default=None, help="a short note")
+    listing = actions.add_parser("list", help="show the unlocks you entered")
+    listing.add_argument("asset_id", nargs="?", default=None)
+    remove = actions.add_parser("remove", help="delete an unlock entry")
+    remove.add_argument("unlock_id", type=_bounded(1, 10**9))
+
     indicators = commands.add_parser("indicators", help="technical indicators for one asset")
     indicators.add_argument("asset_id", help="the asset ID shown by `cio top`")
 
@@ -314,6 +398,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_screen_command(settings, args)
         if args.command == "report":
             return run_report_command(settings, args)
+        if args.command == "tokenomics":
+            return run_tokenomics_command(settings, args)
+        if args.command == "unlock":
+            return run_unlock_command(settings, args)
         if args.command == "indicators":
             return run_indicators_command(settings, args)
         if args.command == "dashboard":

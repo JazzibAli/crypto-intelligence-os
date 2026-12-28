@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from cio.records import DailyPoint, Issue, MarketSnapshot, RawResponse
-from cio.storage import Database, RawArchive, StorageError
+from cio.storage import SCHEMA_VERSION, Database, RawArchive, StorageError
 from helpers import IsolatedTestCase
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=timezone.utc)
@@ -79,10 +79,41 @@ class DatabaseTests(IsolatedTestCase):
         with self.db.connect() as conn:
             tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"ingestion_runs", "market_snapshots", "daily_history", "data_issues"} <= tables)
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
             self.start_run(conn)
         with self.db.connect() as conn:  # reopening keeps the data
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM ingestion_runs").fetchone()[0], 1)
+
+    def test_a_version_1_database_is_upgraded_without_losing_data(self):
+        with self.db.connect() as conn:
+            self.start_run(conn)
+            conn.execute("DROP TABLE token_unlocks")  # what a version 1 database looked like
+            conn.execute("PRAGMA user_version = 1")
+        with self.db.connect() as conn:  # opening upgrades it
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM token_unlocks").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM ingestion_runs").fetchone()[0], 1)
+
+    def test_unlock_calendar_entries(self):
+        with self.db.connect() as conn:
+            self.assertFalse(self.db.asset_exists(conn, "alpha"))
+            self.start_run(conn)
+            self.db.add_snapshots(conn, [(snapshot("alpha"), "raw/a.json")], "run1")
+            self.assertTrue(self.db.asset_exists(conn, "alpha"))
+            later = self.db.add_unlock(conn, "alpha", date(2027, 3, 1), 2_000_000.0, "https://example.test/b", None, NOW)
+            sooner = self.db.add_unlock(conn, "alpha", date(2027, 1, 1), 1_000_000.0, "https://example.test/a", "team", NOW)
+            self.db.add_unlock(conn, "beta", date(2027, 2, 1), 5.0, "https://example.test/c", None, NOW)
+            rows = self.db.list_unlocks(conn, "alpha")
+            self.assertEqual([r["id"] for r in rows], [sooner, later])  # by date, not by entry order
+            self.assertEqual(rows[0]["status"], "user-entered, unverified")
+            self.assertEqual(len(self.db.list_unlocks(conn)), 3)
+            self.assertTrue(self.db.remove_unlock(conn, sooner))
+            self.assertFalse(self.db.remove_unlock(conn, sooner))
+
+    def test_an_unlock_must_have_a_positive_amount(self):
+        with self.db.connect() as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.db.add_unlock(conn, "alpha", date(2027, 1, 1), 0.0, "https://example.test/a", None, NOW)
 
     def test_refuses_a_database_from_a_newer_version(self):
         self.db.path.parent.mkdir(parents=True)

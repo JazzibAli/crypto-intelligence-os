@@ -19,3 +19,7 @@ class SafetyError(CIOError):
 
 class DataNotFoundError(CIOError):
     """The requested asset or data is not in the database."""
+
+
+class InputError(CIOError):
+    """Something you typed (a date, an amount, a link) cannot be accepted."""

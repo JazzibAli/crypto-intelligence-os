@@ -17,7 +17,7 @@ import html
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cio import __version__, technical
+from cio import __version__, technical, tokenomics
 from cio.charts import price_chart_svg
 from cio.core.timeutil import parse_iso, to_iso
 from cio.formatting import age, banner, money, percent, price
@@ -169,6 +169,7 @@ def _index(db: Database, config: ScreenConfig, mode: str, now: datetime, asset_i
         snapshots = db.snapshot_stats(conn)
         history = db.history_stats(conn)
         problems = db.issue_codes(conn, run["run_id"])
+        unlocks = db.list_unlocks(conn)
         calls = None if run["is_mock"] else db.calls_since(
             conn, run["provider"], datetime(now.year, now.month, 1, tzinfo=timezone.utc))
     results = screen_assets(db, config)
@@ -242,6 +243,30 @@ def _index(db: Database, config: ScreenConfig, mode: str, now: datetime, asset_i
             f"{passed} pass, {failed} fail, {unknown} not evaluated", esc(explain(result)),
         ])
     parts.append(_table([("Rank", True), ("Asset", False), ("Outcome", False), ("Checks", False), ("Why", False)], screen_rows))
+
+    # ---- token unlocks the user entered ----
+    by_asset = {r["asset_id"]: r for r in rows}
+    parts.append("<h2>Token unlocks you entered (next 90 days)</h2>")
+    soon = tokenomics.upcoming(unlocks, now.date(), 90)
+    if not soon:
+        parts.append("<p>No unlocks entered for the next 90 days. That is <strong>not evidence that none exist</strong>. "
+                     "Add what you find with <code>cio unlock add</code>.</p>")
+    else:
+        unlock_rows = []
+        for unlock in soon:
+            impact = tokenomics.unlock_impact(unlock, by_asset[unlock["asset_id"]]) if unlock["asset_id"] in by_asset else {}
+            unlock_rows.append([
+                esc(unlock["unlock_date"]), link(unlock["asset_id"], unlock["asset_id"]),
+                esc(f"{unlock['token_amount']:,.0f}"),
+                esc(percent(impact.get("share_of_circulating"), signed=False)),
+                esc(money(impact.get("value"))), esc(percent(impact.get("share_of_market_cap"), signed=False)),
+                _chip("unverified", "warn"),
+                esc(unlock["source_url"]) + (f"<div class='small muted'>{esc(unlock['note'])}</div>" if unlock["note"] else ""),
+            ])
+        parts.append(_table([("Date", False), ("Asset", False), ("Tokens", True), ("Of circulating", True),
+                             ("Value now", True), ("Of market cap", True), ("Status", False), ("Source", False)], unlock_rows))
+    parts.append("<p class='small muted'>Entries are typed in by you and are unverified. Unlocked tokens are not necessarily "
+                 "sold: the numbers show scale, not selling.</p>")
 
     # ---- data problems ----
     parts.append("<h2>Data problems in the last run</h2>")

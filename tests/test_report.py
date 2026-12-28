@@ -183,3 +183,31 @@ class ReportTechnicalSection(IsolatedTestCase):
         with self.db.connect() as conn:
             conn.execute("DELETE FROM daily_history WHERE date='2026-08-11'")  # day 10 of 60
         self.assertIn("latest unbroken stretch of 49 daily points", self.report(min_history_days=1))
+
+
+class ReportTokenomicsSection(IsolatedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.db = Database(self.tmp_path / "data" / "live" / "cio.sqlite3")
+
+    def report(self):
+        return build_asset_report(self.db, "alpha", ScreenConfig(min_history_days=1), "live", NOW)
+
+    def test_unlocks_you_entered_appear_with_their_source_and_status(self):
+        seed(self.db, [100.0] * 5, snapshot_changes=dict(circulating_supply=1_000_000.0, price=100.0, market_cap=1e8, volume_24h=1e7))
+        with self.db.connect() as conn:
+            self.db.add_unlock(conn, "alpha", NOW.date() + timedelta(days=40), 250_000.0, "https://example.test/vesting", None, NOW)
+        text = self.report()
+        self.assertIn("250,000 tokens, 25.0% of circulating supply", text)
+        self.assertIn("Source: https://example.test/vesting", text)
+        self.assertIn("user-entered, unverified", text)
+
+    def test_no_unlocks_says_that_is_not_evidence(self):
+        seed(self.db, [100.0] * 5)
+        self.assertIn("That is NOT evidence that none exist", self.report())
+
+    def test_supply_growth_is_labelled_implied(self):
+        seed(self.db, [100.0] * 5)
+        text = self.report()
+        self.assertIn("implied from the stored history", text)
+        self.assertIn("implied, not reported", text)
